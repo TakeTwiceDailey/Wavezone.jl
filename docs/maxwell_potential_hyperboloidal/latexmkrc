@@ -1,0 +1,2 @@
+# Everything LaTeX generates goes in build/ (sources stay beside this file).
+$out_dir = 'build';

@@ -1,0 +1,769 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,bm,mathtools,booktabs}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+\newcommand{\scri}{\mathscr I^+}
+\newcommand{\Proj}{\mathsf P}
+\newcommand{\dd}{\mathrm d}
+\newcommand{\cS}{\mathcal S}
+\newcommand{\cE}{\mathcal E}
+\newcommand{\Om}{\Omega}
+\title{Four-potential Maxwell equations in a stationary hyperboloidal layer\\
+\large Conformal Lorenz gauge and an implementation specification for Wavezone}
+\author{}
+\date{October 12, 2026}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We derive a regular four-potential system for the stationary layer used by
+Wavezone. The potential components refer to the global compact Cartesian
+coordinates, and the gauge is Lorenz gauge for the conformal metric.
+The gradient and divergence act on complete metric-weighted fluxes, as in
+the scalar solver. Explicit geometric sources replace the scalar conformal
+potential term. Gauge damping remains active at future null infinity.
+We derive the coupled gauge, reduction, and curl-constraint equations,
+regular electromagnetic reconstruction, and the radiation flux at null
+infinity. Endpoint formulas and exact dipoles provide checks for a later
+implementation. This note specifies continuum equations; it does not report
+a new solver or numerical validation.
+\end{abstract}
+\begingroup
+\small
+\tableofcontents
+\endgroup
+\clearpage
+
+\section{Conventions and the formulation decision}
+
+The physical metric $\widetilde g$ is Minkowski with signature $(-+++)$.
+The conformal metric is $g=\Om^2\widetilde g$. We use the scri-fixing
+construction of Ref.~\cite{scrifixing} with a layer of the type introduced
+in Ref.~\cite{layers}. Greek indices refer to $(\tau,X^1,X^2,X^3)$.
+Spatial component indices are global compact Cartesian indices, including
+inside the cubed-sphere patches. They are not inertial physical-frame
+indices and are not local patch indices.
+
+The evolved potential is a coordinate covector. Under conformal rescaling,
+\begin{equation}
+ A_\mu=\widetilde A_\mu,\qquad F_{\mu\nu}=\widetilde F_{\mu\nu},\qquad
+ F_{\mu\nu}=\partial_\mu A_\nu-\partial_\nu A_\mu .
+ \label{eq:weights}
+\end{equation}
+These weights do not replace the tensor transformation under a change of
+coordinates. In particular, one cannot reuse the four stored physical
+inertial components as compact coordinate components.
+
+Use Heaviside--Lorentz units, matching the potential branch:
+\begin{equation}
+ \nabla_\mu F^{\mu\nu}=-J^\nu,\qquad
+ J^\mu=\Om^{-4}\widetilde J^\mu,\qquad
+ \nabla_\mu J^\mu=0 .
+ \label{eq:maxwell}
+\end{equation}
+The current transformation here uses the same compact coordinates on both
+sides. In the Cartesian interior this convention gives
+$\bm E=-\partial_t\bm A-\nabla\phi$, $A_t=-\phi$, and
+$\nabla\cdot\bm E=\rho_e$. The layer is vacuum. Compact interior currents
+can be added with their charge-continuity equation.
+
+We choose conformal Lorenz gauge,
+\begin{equation}
+ C=\nabla_g^\mu A_\mu-H=0,\qquad H=0
+ \quad\hbox{for the default evolution}.
+ \label{eq:gauge}
+\end{equation}
+A smooth prescribed $H(\tau,X)$ is allowed for analytic reference problems.
+The distinction from physical Lorenz gauge is
+\begin{equation}
+ \widetilde\nabla_\mu\widetilde A^\mu
+ =\Om^2\left(\nabla_\mu A^\mu
+       -2\Om^{-1}A^\mu\partial_\mu\Om\right).
+ \label{eq:gauge-transform}
+\end{equation}
+Lorenz gauge is not conformally invariant \cite{cote}. Equation
+\eqref{eq:gauge} is a gauge choice on the regular geometry. It does not
+require a singular gauge source in the evolution equations.
+
+\section{The layer and its regular geometry}
+
+Set $\rho=|\bm X|$, $n_i=X_i/\rho$, and
+$\Proj_{ij}=\delta_{ij}-n_i n_j$. The transformation is
+\begin{equation}
+ r=\frac{\rho}{\Om(\rho)},\qquad t=\tau+r-\rho,
+ \qquad t-r=\tau-\rho .
+ \label{eq:map}
+\end{equation}
+For the existing profile, let $\Delta=S-R$ and $\chi=(\rho-R)/\Delta$:
+\begin{equation}
+ \Om=\begin{cases}
+  1,&\rho\le R,\\
+  1-\exp(1-1/\chi),&R<\rho\le S.
+ \end{cases}
+ \label{eq:profile}
+\end{equation}
+Every derivative of the switch vanishes at $R$. The interface can lie
+inside the cube-to-sphere transition; it need not be a block boundary.
+The Cartesian cube must remain inside $\rho\le R$.
+
+For $R<\rho\le S$, writing $e=\exp(1-1/\chi)$ gives
+\begin{align}
+ \Om'&=-\frac{e}{\Delta\chi^2},\qquad
+ \Om''=-\frac{e}{\Delta^2}(\chi^{-4}-2\chi^{-3}),\\
+ \Om'''&=-\frac{e}{\Delta^3}
+       (\chi^{-6}-6\chi^{-5}+6\chi^{-4}).
+ \label{eq:profile-derivatives}
+\end{align}
+The third derivative is needed by the geometric source. Evaluate the
+profile with an exponential-minus-one function near $S$. At $R$ use the
+flat branch, avoiding products of a vanishing exponential and unbounded
+powers. All geometric sources are exactly zero in that branch, including
+at the origin, where $n_i$ need not be evaluated.
+
+Define
+\begin{equation}
+ w=\Om^2,\quad \ell=\Om-\rho\Om',\quad c=\ell-w,\quad d=2\ell-w,
+ \qquad a=\frac\ell d,\quad b=\frac c d.
+ \label{eq:coefficients}
+\end{equation}
+Here $\ell>0$ and $d>0$ through scri. Useful derivatives are
+\begin{equation}
+ \ell'=-\rho\Om'',\quad \ell''=-\Om''-\rho\Om''',\qquad
+ w'=2\Om\Om',\quad w''=2(\Om')^2+2\Om\Om''.
+\end{equation}
+The regular metric and its inverse are
+\begin{align}
+ g_{00}&=-w,&g_{0i}&=-c n_i,&g_{ij}&=\Proj_{ij}+d n_i n_j,\\
+ g^{00}&=-d/\ell^2,&g^{0i}&=-c n^i/\ell^2,
+ &g^{ij}&=\Proj^{ij}+(w/\ell^2)n^i n^j.
+ \label{eq:metric}
+\end{align}
+The spatial inverse $\gamma^{ij}$ differs from $g^{ij}$:
+\begin{equation}
+ \alpha=\frac\ell{\sqrt d},\quad \beta^i=-b n^i,\quad
+ \gamma_{ij}=\Proj_{ij}+d n_i n_j,\quad
+ \gamma^{ij}=\Proj^{ij}+d^{-1}n^i n^j,
+ \quad \sqrt\gamma=\sqrt d,\quad\sqrt{-g}=\ell .
+ \label{eq:adm}
+\end{equation}
+These determinants refer to compact Cartesian coordinates. Spherical
+coordinates supply the additional factor $\rho^2\sin\theta$.
+
+\section{Covariant equations and geometric sources}
+
+Let $T=\partial_\tau$ and take $\kappa\ge0$ to be stationary. We use
+\begin{equation}
+ (\Box_g A)_\mu-R_\mu{}^\nu A_\nu
+ =\partial_\mu H-J_\mu+\kappa T_\mu C,
+ \qquad T_\mu=(-w,-c n_i).
+ \label{eq:reduced}
+\end{equation}
+The damping vector is the stationary time translation, without unit
+normalization. It becomes null at scri but stays smooth. In the flat
+interior it equals the ordinary slice normal, so the damping matches the
+existing Cauchy term. It vanishes on the Maxwell constraint surface.
+
+Define the scalar wave operator applied to a component function by
+\begin{equation}
+ \Box_s A_\mu=\ell^{-1}\partial_\alpha
+       (\ell g^{\alpha\beta}\partial_\beta A_\mu),
+ \qquad \Gamma^\lambda=g^{\alpha\beta}\Gamma^\lambda_{\alpha\beta}.
+\end{equation}
+The exact identity
+\begin{equation}
+ (\Box_g A)_\mu-R_\mu{}^\lambda A_\lambda
+ =\Box_s A_\mu
+ -2g^{\alpha\beta}\Gamma^\lambda_{\beta\mu}\partial_\alpha A_\lambda
+ -(\partial_\mu\Gamma^\lambda)A_\lambda
+ \label{eq:vector-scalar-identity}
+\end{equation}
+gives
+\begin{equation}
+ \Box_s A_\mu=\cS_\mu+\partial_\mu H-J_\mu+\kappa T_\mu C,
+ \qquad
+ \cS_\mu=2g^{\alpha\beta}\Gamma^\lambda_{\beta\mu}
+                \partial_\alpha A_\lambda
+              +(\partial_\mu\Gamma^\lambda)A_\lambda .
+ \label{eq:scalar-source}
+\end{equation}
+This is the connection source in arXiv:2612.12985, in a shorter
+form. No additional Ricci term or scalar curvature term is to be appended.
+
+\subsection{Explicit source coefficients}
+
+Use the following radial functions, distinct from the flux coefficients
+$a,b$:
+\begin{align}
+ \eta&=w/\ell^2,&\zeta&=c/\ell^2,&h&=\ell'/\ell,&k&=w'/\ell^2,\\
+ Q&=\eta h-k,&G_0&=Q+2\zeta/\rho,&G_r&=Q+2(1-\eta)/\rho.
+ \label{eq:connection-functions}
+\end{align}
+Then $\Gamma^0=G_0$, $\Gamma^i=G_rn^i$, with
+\begin{align}
+ Q'&=-\frac{w''}{\ell^2}+\frac{3w'\ell'}{\ell^3}
+       +\frac{w\ell''}{\ell^3}-\frac{3w(\ell')^2}{\ell^4},\\
+ \eta'&=\frac{w'}{\ell^2}-\frac{2w\ell'}{\ell^3},&
+ \zeta'&=-\frac{\ell'+w'}{\ell^2}+\frac{2w\ell'}{\ell^3},\\
+ G_0'&=Q'+2\zeta'/\rho-2\zeta/\rho^2,&
+ G_r'&=Q'-2\eta'/\rho-2(1-\eta)/\rho^2.
+ \label{eq:connection-derivatives}
+\end{align}
+In particular,
+\begin{equation}
+ \partial_i\Gamma^0=n_iG_0',\qquad
+ \partial_i\Gamma^j=n_i n^jG_r'+\Proj_i{}^jG_r/\rho,
+ \qquad\partial_\tau\Gamma^\lambda=0.
+\end{equation}
+There are no inverse powers of $\Om$.
+
+\section{First-order equations in the existing layer variables}
+\label{sec:firstorder}
+
+The state has twenty real entries,
+\begin{equation}
+ (A_\mu,D_{1\mu},D_{2\mu},D_{3\mu},P_\mu),\qquad
+ D_{i\mu}=\partial_i A_\mu,\quad
+ P_\mu=\sqrt d\,\Psi_\mu,\quad
+ \Psi_\mu=-N^\alpha\partial_\alpha A_\mu,
+ \label{eq:state}
+\end{equation}
+where $N=\alpha^{-1}(\partial_\tau-\beta^i\partial_i)$ is the conformal
+unit normal. The derivative identities for $D$ and $\Psi$ hold on the
+reduction-constraint surface. Away from it, with
+$R_{i\mu}=\partial_i A_\mu-D_{i\mu}$, the evolution below gives
+$-N^\alpha\partial_\alpha A_\mu=\Psi_\mu+\beta^iR_{i\mu}/\alpha$.
+The algebraic definition $P=\sqrt d\,\Psi$ holds for every state. Set
+\begin{align}
+ D_{n\mu}&=n^iD_{i\mu},&
+ v_\mu&=-aP_\mu-bD_{n\mu},\\
+ \mathcal F^i_\mu
+ &=\ell\Proj^{ij}D_{j\mu}+n^i(aD_{n\mu}+bP_\mu).
+ \label{eq:fluxes}
+\end{align}
+The symbol $\mathcal F$ denotes the evolution flux, not the Faraday tensor.
+Define the algebraic first-order gauge constraint
+\begin{equation}
+ \boxed{
+ C=\frac{P_0+bP_n}{\ell}
+   +\Proj^{ij}D_{ij}+\frac{D_{nn}}d
+   -G_0A_0-G_rA_n-H,
+ }
+ \label{eq:C-state}
+\end{equation}
+where $P_n=n^iP_i$, $A_n=n^iA_i$, and $D_{nn}=n^in^jD_{ij}$.
+In $D_{ij}$ the first index is a derivative index and the second is a
+potential-component index.
+
+Choose the existing reduction-damping profile
+\begin{equation}
+ \delta_2=\kappa_2\frac wd,\qquad \kappa_2\ge0.
+ \label{eq:reduction-damping}
+\end{equation}
+It is the coefficient multiplying the reduction residual, rather than
+the paper's parameter $\gamma_2$ alone: $\gamma_2\alpha=\delta_2$.
+The proposed equations are
+\begin{equation}
+ \boxed{\begin{aligned}
+ \partial_\tau A_\mu&=v_\mu,\\
+ \partial_\tau D_{i\mu}
+   &=\partial_i v_\mu+\delta_2(\partial_iA_\mu-D_{i\mu}),\\
+ \partial_\tau P_\mu
+   &=-\partial_i\mathcal F^i_\mu
+     +\ell\big(\cS_\mu+\partial_\mu H-J_\mu+\kappa T_\mu C\big).
+ \end{aligned}}
+ \label{eq:evolution}
+\end{equation}
+The gradient and divergence act on whole fluxes. The factor $\ell$ in the
+source follows from $\alpha\sqrt\gamma=\ell$.
+The scalar layer's term $-c_\Om u$ must be replaced by these vector
+sources, not retained in addition to them. Coordinate potential components
+are not conformally rescaled scalar fields.
+
+For the undensitized state, the same equations read
+\begin{align}
+ \partial_\tau A_\mu&=\beta^iD_{i\mu}-\alpha\Psi_\mu,\\
+ \partial_\tau D_{i\mu}
+   +\partial_i(\alpha\Psi_\mu-\beta^jD_{j\mu})
+   &=\delta_2(\partial_iA_\mu-D_{i\mu}),\\
+ \partial_\tau\Psi_\mu+
+ \frac1{\sqrt\gamma}\partial_i\!\left[
+ \sqrt\gamma(\alpha\gamma^{ij}D_{j\mu}-\beta^i\Psi_\mu)\right]
+ &=\alpha\big(\cS_\mu+\partial_\mu H-J_\mu+\kappa T_\mu C\big).
+ \label{eq:undensitized}
+\end{align}
+The stationary volume element is essential to this simple equivalence.
+A moving coordinate map needs its own volume/Jacobian time terms.
+
+\subsection{Geometric source evaluated directly from the state}
+
+In Eq.~\eqref{eq:scalar-source}, replace $\partial_0 A_\mu$ by $v_\mu$
+and $\partial_iA_\mu$ by $D_{i\mu}$. No extra numerical derivative is needed.
+For a compact explicit implementation, define
+\begin{equation}
+ v_n=n^iv_i,\qquad A_i^\perp=\Proj_i{}^jA_j,\qquad
+ Z=-\zeta(v_0+v_n)+\eta(D_{n0}+D_{nn}).
+\end{equation}
+The four source components are
+\begin{align}
+ \boxed{\cS_0=k(D_{n0}-v_n),}\qquad\qquad&\label{eq:source-time}\\
+ \cS_i={}&n_i\left[2hZ-k(v_0+2D_{n0}+D_{nn})
+                       +G_0'A_0+G_r'A_n\right]\nonumber\\
+ &+\frac{2\zeta}{\rho}\Proj_i{}^jD_{j0}
+  +\frac{2(1-\eta)}{\rho}\Proj_i{}^kn^jD_{kj}
+  +\frac{G_r}{\rho}A_i^\perp .
+ \label{eq:source-spatial}
+\end{align}
+These are algebraic expressions in the twenty evolved entries.
+The gauge-damping source in the momentum equation is explicitly
+\begin{equation}
+ (\partial_\tau P_0)_{\rm damp}=-\kappa\ell wC,\qquad
+ (\partial_\tau P_i)_{\rm damp}=-\kappa\ell c n_iC.
+ \label{eq:gauge-damping-components}
+\end{equation}
+The Cauchy-only update of the temporal momentum cannot be used throughout
+the layer. A spatial damping contribution is required.
+
+\section{Interface and scri limits}
+
+At and below $R$, $\ell=w=d=a=1$, $b=c=0$, and every connection source
+vanishes. Thus $P=\Psi$, $C=P_0+D_{ii}-H$, and the temporal damping is
+$-\kappa C$, as in the existing potential solver. All matching derivatives
+agree because the switch is smooth. The same statement applies when $R$
+lies within a numerical block.
+
+Write $\ell_*=S/\Delta$ for the endpoint value. For this profile,
+\begin{align}
+ \Om_*&=0,&\Om_*'&=-1/\Delta,&\Om_*''&=1/\Delta^2,
+ &\Om_*'''&=-1/\Delta^3,\\
+ \ell_*'&=-S/\Delta^2=-\ell_*^2/S,
+ &\ell_*''&=R/\Delta^3,
+ &w_*&=w_*'=0,&w_*''&=2\ell_*^2/S^2,\\
+ a_*&=b_*=1/2,&a_*'&=b_*'=0,
+ &d_*&=2\ell_*,&\alpha_*&=\sqrt{\ell_*/2},\\
+ \eta_*&=k_*=Q_*=0,&\zeta_*&=1/\ell_*,
+ &G_{0*}&=2/(\ell_*S),&G_{r*}&=2/S,\\
+ G_{0*}'&=-2/(\ell_*S^2),&G_{r*}'&=-4/S^2,
+ &\delta_{2*}&=\delta_{2*}'=0.
+ \label{eq:endpoints}
+\end{align}
+The endpoint flux and gauge formulas are
+\begin{align}
+ v_{\mu*}&=-\tfrac12(P_\mu+D_{n\mu}),\\
+ \mathcal F^i_{\mu*}
+ &=\ell_*\Proj^{ij}D_{j\mu}
+      +\tfrac12n^i(P_\mu+D_{n\mu}),\\
+ C_*&=\frac{P_0+P_n/2}{\ell_*}
+       +\Proj^{ij}D_{ij}+\frac{D_{nn}}{2\ell_*}
+       -\frac{2A_0}{\ell_*S}-\frac{2A_n}S-H_* .
+ \label{eq:endpoint-flux}
+\end{align}
+For the geometric source,
+\begin{align}
+ \cS_{0*}&=0,\\
+ \cS_{i*}&=n_i\left[
+       \frac2S(v_0+v_n)-\frac{2A_0}{\ell_*S^2}-\frac{4A_n}{S^2}\right]
+       +\frac{2}{\ell_*S}\Proj_i{}^jD_{j0}
+       +\frac2S\Proj_i{}^kn^jD_{kj}
+       +\frac2{S^2}A_i^\perp .
+ \label{eq:endpoint-source}
+\end{align}
+In particular,
+\begin{equation}
+ (\partial_\tau P_0)_{{\rm damp},*}=0,\qquad
+ (\partial_\tau P_i)_{{\rm damp},*}=-\kappa_*\ell_*^2 n_iC_* .
+\end{equation}
+Gauge damping therefore remains active at scri, through the radial
+spatial momentum. It has not been switched off with the reduction damping.
+
+The radial wave speeds are
+\begin{equation}
+ c_+=a+b=1,\qquad c_-=b-a=-w/d\longrightarrow0.
+ \label{eq:speeds}
+\end{equation}
+The remaining modes of this gradient reduction have zero radial speed.
+No incoming physical or gauge datum, and no outer radial SAT imposing such
+a datum, is supplied at $S$. The regular endpoint equations are evolved.
+When differentiating fluxes, use the full spatially varying coefficient
+arrays with their endpoint values. Differentiating a formula after treating
+all its endpoint coefficients as spatial constants would discard terms.
+
+\section{Gauge, reduction, and curl constraints}
+\label{sec:constraints}
+
+\subsection{Consistent first-order data}
+
+On the reduction-constraint surface, divergence of
+Eq.~\eqref{eq:reduced} yields
+\begin{equation}
+ \boxed{\Box_g C-\kappa\partial_\tau C=-\nabla_\mu J^\mu.}
+ \label{eq:gauge-wave}
+\end{equation}
+Here $\nabla_\mu(\kappa T^\mu)=0$ follows from stationarity.
+For conserved current the right-hand side vanishes. In the Cartesian
+interior the equation is $C_{tt}-\Delta C+\kappa C_t=0$, fixing the damping
+sign. A damping vector $\gamma_0N$ instead produces the additional term
+$\nabla_\mu(\gamma_0N^\mu)C$; the flat-space telegraph formula cannot be
+carried over unchanged for that choice.
+
+At scri the homogeneous gauge equation has the explicit regular limit
+\begin{equation}
+ C_{\tau\tau}+C_{\tau\rho}
+ +\left(\frac1S+\frac{\kappa_*\ell_*}{2}\right)C_\tau
+ -\frac{\ell_*}{2S^2}\Delta_{\mathbb S^2}C=0.
+ \label{eq:gauge-scri}
+\end{equation}
+It has the same outgoing and tangent radial characteristics as the field.
+
+For conserved sources and no inner-boundary contribution, the gauge-wave
+energy satisfies
+\begin{align}
+ E_C&=\frac12\int\left[
+  \frac{\rho^2d}{\ell}C_\tau^2
+  +\frac{\rho^2w}{\ell}C_\rho^2
+  +\ell|D_\omega C|^2\right]\dd\rho\,\dd\omega,\\
+ \frac{\dd E_C}{\dd\tau}
+  &=-\int\kappa\ell\rho^2C_\tau^2\,\dd\rho\,\dd\omega
+    -S^2\int_{\mathbb S^2}C_\tau(S)^2\,\dd\omega.
+ \label{eq:gauge-energy}
+\end{align}
+Inner boundaries add their energy flux, including motion when applicable.
+The identity supplies damping and outgoing flux. It does not imply uniform
+exponential decay: constant $C$ is an undamped mode, and the radial energy
+weight vanishes at scri. Compatible constraint-preserving inner boundary
+conditions remain necessary \cite{kreiss}.
+
+\subsection{The complete first-order subsidiary equations}
+
+For independent first-order variables, define
+\begin{equation}
+ R_{i\nu}=\partial_iA_\nu-D_{i\nu},\qquad
+ Z_{ij\nu}=\partial_iD_{j\nu}-\partial_jD_{i\nu}.
+\end{equation}
+Equation~\eqref{eq:evolution} gives exactly
+\begin{align}
+ \partial_\tau R_{i\nu}&=-\delta_2R_{i\nu},\\
+ \partial_\tau Z_{ij\nu}
+   &=-\delta_2Z_{ij\nu}
+     +(\partial_i\delta_2)R_{j\nu}-(\partial_j\delta_2)R_{i\nu}.
+ \label{eq:reduction-propagation}
+\end{align}
+The actual potential divergence differs from the algebraic constraint by
+\begin{equation}
+ \nabla^\mu A_\mu-H=C+\mathcal D,
+ \qquad\mathcal D=g^{i\nu}R_{i\nu}.
+ \label{eq:actual-constraint}
+\end{equation}
+To reconstruct from the evolved state, put
+\begin{equation}
+ a_{0\nu}=v_\nu,\qquad a_{i\nu}=D_{i\nu},\qquad
+ F_{\mu\nu}=a_{\mu\nu}-a_{\nu\mu}.
+ \label{eq:FO-F}
+\end{equation}
+This $F$ agrees with $\dd A$ when $R=0$. Its exact Maxwell residual is
+\begin{equation}
+ \nabla^\mu F_{\mu\nu}+J_\nu
+   =-\partial_\nu C+\kappa T_\nu C+\cE_\nu,
+ \label{eq:FO-Maxwell}
+\end{equation}
+where
+\begin{align}
+ \cE_0&=\delta_2\mathcal D,\\
+ \cE_i&=-\delta_2g^{0\beta}R_{i\beta}
+            +g^{j\beta}Z_{ij\beta}-\Gamma^\lambda R_{i\lambda}.
+ \label{eq:reduction-forcing}
+\end{align}
+Consequently, the full first-order gauge equation is
+\begin{equation}
+ \boxed{\Box_g C-\kappa\partial_\tau C
+          =\nabla^\nu\cE_\nu-\nabla_\mu J^\mu.}
+ \label{eq:full-gauge-wave}
+\end{equation}
+This follows from the double-divergence identity for any antisymmetric
+tensor; it does not assume that the reconstructed $F$ is closed.
+Equations~\eqref{eq:reduction-propagation} and \eqref{eq:full-gauge-wave}
+form a homogeneous triangular constraint system for a conserved current.
+All coefficients are regular. Derivatives of $R$ and $Z$ enter the gauge
+forcing, so this observation alone is not a full discrete stability proof.
+
+The Bianchi defects of the reconstructed field are also explicit:
+\begin{align}
+ (\dd F)_{0ij}&=\delta_2(R_{ij}-R_{ji})+Z_{ij0},\\
+ (\dd F)_{ijk}&=Z_{ijk}+Z_{jki}+Z_{kij}.
+ \label{eq:Bianchi-defect}
+\end{align}
+If $F$ is instead calculated by differentiating $A$ itself, $\dd F=0$
+identically at the continuum level. A numerical stencil and its interface
+operators need their own discrete compatibility check.
+
+With $\rho_e=-N^\mu J_\mu$ and $E_i=F_{i\mu}N^\mu$, the electric Gauss
+defect is
+\begin{equation}
+ D_i^{(\gamma)}E^i-\rho_e
+   =-N^\mu\partial_\mu C-\kappa\alpha C+N^\mu\cE_\mu.
+ \label{eq:Gauss}
+\end{equation}
+Here $D^{(\gamma)}$ is the spatial covariant derivative, not the evolved
+variable $D_{i\mu}$. For $R=Z=0$, initial $C=0$ and the Gauss constraint
+give the second initial condition $N(C)=0$. Imposing $C=0$ alone is
+insufficient. At scri the chosen taper gives
+$\partial_\tau R=\partial_\tau Z=0$; it supplies no damping of those
+endpoint residuals. Gauge damping is still active there. Finite residuals
+do not introduce a singular reconstruction.
+
+\section{Electromagnetic reconstruction and radiation}
+
+With $\epsilon^{123}=+1$ the Cartesian alternating symbol, define
+\begin{align}
+ F_{0i}&=v_i-D_{i0},&F_{ij}&=D_{ij}-D_{ji},\\
+ E_i&=\frac{F_{i0}-\beta^jF_{ij}}\alpha
+     =\frac{P_i}{\sqrt d}
+          +\frac{D_{i0}-\beta^jD_{ij}}\alpha,
+ &B^i&=\frac{\epsilon^{ijk}D_{jk}}{\sqrt d}.
+ \label{eq:EB}
+\end{align}
+Spatial indices of $E$ and $B$ are raised and lowered with $\gamma$.
+Every expression stays finite at scri for finite evolved variables,
+including states with nonzero $C$, $R$, or $Z$. No cancellation involving
+$1/\Om$ is required. This guarantees regular reconstruction, not exact
+Maxwell evolution for a constraint-violating state.
+
+The radiation field is
+\begin{equation}
+ \mathcal R_A=F_{\tau A}|_S
+  =S\partial_A n^i\left[-\tfrac12(P_i+D_{ni})-D_{i0}\right]_S.
+ \label{eq:news}
+\end{equation}
+In particular it contains the temporal derivative of the tangential
+potential, as well as the angular derivative of $A_0$.
+For the conformal stress tensor
+\begin{equation}
+ T_{\mu\nu}=F_{\mu\alpha}F_\nu{}^\alpha
+                -\tfrac14g_{\mu\nu}F_{\alpha\beta}F^{\alpha\beta},
+\end{equation}
+the physical time-translation energy current density is conformally
+invariant:
+\begin{equation}
+ \sqrt{-\widetilde g}\,\widetilde T^\mu{}_\nu
+      =\sqrt{-g}\,T^\mu{}_\nu.
+\end{equation}
+In spherical coordinates, $\sqrt{-g}=\ell\rho^2\sqrt q$.
+At scri, $g^{\rho\rho}=0$ and $g^{\rho\tau}=-1/\ell_*$ imply
+\begin{equation}
+ -\sqrt{-g}\,T^\rho{}_\tau\big|_S
+      =\sqrt q\,q^{AB}\mathcal R_A\mathcal R_B,
+ \qquad
+ \boxed{\frac{\dd E_{\rm rad}}{\dd\tau}
+      =\int_{\mathbb S^2}q^{AB}\mathcal R_A\mathcal R_B\,\dd\omega.}
+ \label{eq:radiation}
+\end{equation}
+There is no $1/(4\pi)$ factor in these units. The endpoint flux is
+nonnegative for any finite antisymmetric reconstructed $F$. The energy
+balance away from the constraint surface includes constraint-error work.
+The sum of four scalar energies is not this electromagnetic energy.
+
+\section{Cubed-sphere implementation and matching}
+
+Let $X^i=X^i(\xi^a)$ be a stationary outer-block map,
+$K^a{}_i=\partial\xi^a/\partial X^i$, and
+$\mathcal J=\det(\partial X/\partial\xi)>0$.
+Keep both the potential-component index and the derivative-component index
+in the global compact Cartesian basis. The patch equations are
+\begin{align}
+ \partial_\tau A_\mu&=v_\mu,\\
+ \partial_\tau D_{i\mu}
+   &=K^a{}_i\partial_a v_\mu
+     +\delta_2(K^a{}_i\partial_aA_\mu-D_{i\mu}),\\
+ \partial_\tau P_\mu
+   &=-\mathcal J^{-1}\partial_a
+           (\mathcal J K^a{}_i\mathcal F^i_\mu)
+     +\ell(\cS_\mu+\partial_\mu H-J_\mu+\kappa T_\mu C).
+ \label{eq:patch}
+\end{align}
+This is the existing gradient--divergence arrangement. Use the compatible
+SBP mapping metrics and volume weights. No extra free-index connection
+arises from the patch map, since the stored components have not changed
+basis. The connection source above belongs to the conformal metric in
+global compact coordinates.
+
+At a true Cauchy--layer interface $\Om=1$ and every state conversion is
+the identity. At an interface inside the layer, transfer the same global
+components and construct characteristic SATs using the local conformal
+geometry. The finite-radius flat Maxwell outer-boundary condition is not
+an outer condition at scri. Moving interior shells remain a separate
+coordinate/SAT calculation; their accelerated map must be included when
+forming the gauge constraint.
+
+\section{Exact analytic checks}
+
+\subsection{Magnetic dipole in homogeneous conformal Lorenz gauge}
+
+Let $u=\tau-\rho$, let $\bm m$ be a constant vector, and set
+$s_i=(\bm m\times\bm n)_i$. For a smooth function $f(u)$ define
+\begin{equation}
+ A_0=0,\qquad A_i=G s_i,\qquad
+ G=\frac{f'}\rho+\frac{\Om f}{\rho^2}.
+ \label{eq:magnetic-dipole}
+\end{equation}
+This is the pullback of an outgoing vacuum Hertz dipole. Its radial
+potential vanishes and its angular potential is divergence-free, giving
+$\nabla_g^\mu A_\mu=0$ exactly. It therefore solves the damped equations
+for every $\kappa$ and $\kappa_2$ when the reduction constraints hold.
+Choose the support of $f$ strictly below $u=0$ to keep the outgoing solution
+off the origin for $\tau\ge0$.
+
+The initial/reference state follows without divergent coordinate factors:
+\begin{align}
+ G_\tau&=f''/\rho+\Om f'/\rho^2,\\
+ G_\rho&=-f''/\rho-(1+\Om)f'/\rho^2
+             +\Om'f/\rho^2-2\Om f/\rho^3,\\
+ D_{ji}&=n_jG_\rho s_i
+       +(G/\rho)\epsilon_{ik\ell}m_k\Proj_{\ell j},\\
+ P_i&=-a^{-1}(G_\tau+bG_\rho)s_i,
+ \qquad D_{j0}=P_0=0.
+ \label{eq:dipole-state}
+\end{align}
+At scri,
+\begin{equation}
+ G_*=f'/S,\quad G_{\rho*}=-f''/S-f'/S^2-\ell_*f/S^3,
+ \quad P_{i*}=(-f''/S+f'/S^2+\ell_*f/S^3)s_i.
+\end{equation}
+The exact radiation and luminosity are
+\begin{equation}
+ \mathcal R_A=f''(\tau-S)s_i\partial_A n^i,
+ \qquad
+ \frac{\dd E_{\rm rad}}{\dd\tau}
+   =\frac{8\pi}{3}|\bm m|^2[f''(\tau-S)]^2.
+ \label{eq:dipole-news}
+\end{equation}
+These are direct checks of the source terms, endpoint state, polarization,
+and flux normalization.
+
+\subsection{Reusing the existing electric Hertz dipole}
+
+The physical Lorenz-gauge electric dipole in the repository does not
+automatically obey $H=0$ for the conformal metric. Its smooth pullback,
+with $\mu=\bm p\cdot\bm n$, is
+\begin{align}
+ A_\tau&=-\mu(\Om f'/\rho+\Om^2f/\rho^2),\\
+ A_\rho&=\mu(\Om f'/\rho-cf/\rho^2),&
+ A_A&=f'D_A\mu .
+ \label{eq:electric-dipole}
+\end{align}
+It is an exact solution of the prescribed conformal gauge
+\begin{equation}
+ H=\frac{2\Om'}{\ell\rho}\mu f',
+ \label{eq:electric-H}
+\end{equation}
+and has $C=0$ with that choice. Thus it can test the gauge-source path
+without a gauge-conversion solve. The default $H=0$ reference should use
+Eq.~\eqref{eq:magnetic-dipole}, or this electric field after an appropriate
+gauge transformation. Useful electric endpoint limits are
+\begin{align}
+ (A_\tau,A_\rho,A_A)_*&=(0,-\ell_*\mu f/S^2,f'D_A\mu),\\
+ H_*&=-2\mu f'/S^2,&H_{\tau*}&=-2\mu f''/S^2,\\
+ H_{\rho*}&=2\mu(f'/S^3+f''/S^2),&
+ D_AH_*&=-2f'D_A\mu/S^2 .
+\end{align}
+Its radiation is $\mathcal R_A=f''D_A\mu$ with the same luminosity as
+Eq.~\eqref{eq:dipole-news}, replacing $\bm m$ by $\bm p$.
+
+\subsection{A charged, nonradiative check}
+
+On an exterior domain, the smooth potential
+\begin{equation}
+ A=-Q\frac{\Om}{\rho}(\dd\tau-\dd\rho)
+\end{equation}
+has $F_{\rho\tau}=Q\ell/\rho^2$ and zero news. Its prescribed conformal
+gauge is $H=Q(2\Om/\ell-1)/\rho^2$, with $H_*=-Q/S^2$ and
+$H_{\rho*}=0$. Its Cartesian first-order state is
+\begin{align}
+ A_0&=-Q\Om/\rho,& A_i&=(Q\Om/\rho)n_i,\\
+ D_{i0}&=Q\ell n_i/\rho^2,&
+ D_{ij}&=-Q\ell n_i n_j/\rho^2+(Q\Om/\rho^2)\Proj_{ij},\\
+ P_0&=-Qc/\rho^2,& P_i&=Qc n_i/\rho^2 .
+\end{align}
+These expressions apply directly at scri. The charge is $4\pi Q$ in the
+units used here. This is a
+regular gauge for the Coulomb field; the direct pullback of $-Q\,\dd t/r$
+has a divergent radial potential. A nonzero total electric charge is
+therefore compatible with regular potentials. A single global potential
+assumes no magnetic-monopole/topological flux obstruction.
+
+\section{Scope and implementation handoff}
+
+The regularity checks are algebraic: $\ell,d,\rho$ stay nonzero in the
+layer; the flat branch handles the origin; every coefficient, constraint
+forcing, and field reconstruction has an explicit finite endpoint limit.
+The profile matches the interior smoothly. The physical and gauge wave
+speeds have no incoming branch at scri. Constraint errors do not acquire
+inverse powers of $\Om$ in $F$ or its radiation flux.
+
+The scalar-style SBP flux identity is retained. Its stationary Killing
+energy has a vanishing weight at scri, where
+$\alpha^2-|\beta|_\gamma^2=\Om^2=0$. This note does not claim a uniformly
+coercive energy estimate for the unconstrained first-order system.
+Constraint-adjusted alternatives are available \cite{lindblom}; changing
+that reduction is outside this specification. The positive radiation flux
+and absence of incoming characteristics do not remove the need to check
+the complete discretization numerically.
+
+The next implementation should:
+\begin{enumerate}
+ \item distinguish compact coordinate-potential components from the
+       existing physical inertial components;
+ \item reuse the twenty-entry state and flux machinery, with
+       $P=\sqrt d\,\Psi$, and replace the scalar curvature source;
+ \item precompute the radial coefficients through $\Om'''$ and use the
+       explicit interface and endpoint branches;
+ \item add both momentum components of the gauge damping, together with
+       the separate tapered reduction damping;
+ \item measure $C$, $R$, $Z$, electric Gauss error, magnetic/Bianchi error,
+       and the physical flux from $F$;
+ \item check the magnetic exact solution, the electric prescribed-gauge
+       reference, and deliberately seeded constraint errors before a
+       moving-body calculation.
+\end{enumerate}
+No Julia evolution or convergence result is claimed by this derivation.
+The moving electromagnetic impedance boundary and its charge accounting
+are separate tasks.
+
+\appendix
+\section{Complete Cartesian connection table}
+
+Let $U=h-(3\ell-w)k/2$ and $V=h-dk/2$. The nonzero components, with lower
+index symmetry understood, are
+\begin{align}
+ \Gamma^0_{00}&=-ck/2,&\Gamma^0_{0i}&=dk n_i/2,\\
+ \Gamma^0_{ij}&=U n_i n_j+(\zeta/\rho)\Proj_{ij},\\
+ \Gamma^m_{00}&=wk n^m/2,&\Gamma^m_{0i}&=ck n^m n_i/2,\\
+ \Gamma^m_{ij}&=n^m\left[V n_i n_j+(1-\eta)\Proj_{ij}/\rho\right].
+\end{align}
+Together with Eqs.~\eqref{eq:connection-derivatives} and
+\eqref{eq:scalar-source}, this table supplies an independent tensor-based
+evaluation of the explicit sources
+\eqref{eq:source-time}--\eqref{eq:source-spatial}.
+
+\begin{thebibliography}{9}
+\bibitem{scrifixing} A. Zengino\u glu,
+\emph{Hyperboloidal foliations and scri-fixing},
+Class. Quantum Grav. \textbf{25}, 145002 (2008),
+\href{https://arxiv.org/abs/0712.4333}{arXiv:0712.4333}.
+\bibitem{layers} A. Zengino\u glu,
+\emph{Hyperboloidal layers for hyperbolic equations on unbounded domains},
+J. Comput. Phys. \textbf{230}, 2286--2302 (2011),
+\href{https://arxiv.org/abs/1008.3809}{arXiv:1008.3809}.
+\bibitem{cote} J. C\^ot\'e, V. Faraoni, and A. Giusti,
+\emph{Revisiting the conformal invariance of Maxwell's equations in curved
+spacetime}, Gen. Relativ. Gravit. \textbf{51}, 117 (2019),
+\href{https://arxiv.org/abs/1905.09968}{arXiv:1905.09968}.
+\bibitem{kreiss} H.-O. Kreiss, O. Reula, O. Sarbach, and J. Winicour,
+\emph{Boundary conditions for coupled quasilinear wave equations with
+application to isolated systems}, Commun. Math. Phys. \textbf{289},
+1099--1129 (2009),
+\href{https://arxiv.org/abs/0807.3207}{arXiv:0807.3207}.
+\bibitem{lindblom} L. Lindblom, M. A. Scheel, L. E. Kidder, R. Owen,
+and O. Rinne, \emph{A new generalized harmonic evolution system},
+Class. Quantum Grav. \textbf{23}, S447--S462 (2006),
+\href{https://arxiv.org/abs/gr-qc/0512093}{arXiv:gr-qc/0512093}.
+\end{thebibliography}
+\end{document}

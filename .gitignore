@@ -1,0 +1,20 @@
+# Simulation output (solve()'s default locations, also when run from test/).
+/3D_wave_data/
+/frame_output/
+/run_output/
+/test/3D_wave_data/
+/test/frame_output/
+
+# Machine-specific backend preference; backend.jl falls back to "CPU".
+/LocalPreferences.toml
+
+# GPU-pinned project created by test/test_gpu_parity.jl.
+/test/.gpuenv*/
+
+# LaTeX output of the docs.
+/docs/*/build/
+
+*.jl.cov
+*.jl.*.cov
+*.jl.mem
+.DS_Store

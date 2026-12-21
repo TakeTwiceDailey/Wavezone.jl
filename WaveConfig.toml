@@ -1,0 +1,12 @@
+# Wavezone simulation defaults, read fresh on every solve()/run_simulation()
+# call -- edit this file and re-run, no Julia restart or recompilation
+# needed. Any of these can still be overridden per-call with an explicit
+# keyword argument, which always takes precedence over this file.
+
+tmax = 20.0    # maximum coordinate evolution time
+res  = 1       # resolution index, 1-6 (maps to inner-cube grid sizes 76..176)
+mass = 0.0     # Klein-Gordon scalar mass (0.0 = standard massless wave equation) --
+               # sets both the solver's mass term (solve(...; m=...)/Params) and
+               # PlaneWaveIC's default mass, so the two stay consistent automatically
+               # unless one is explicitly overridden with its own m= keyword.
+CFL  = 0.8     # Courant-Friedrichs-Lewy factor

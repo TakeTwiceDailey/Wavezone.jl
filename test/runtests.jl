@@ -1,0 +1,53 @@
+using Test, Wavezone
+
+# Several tests (e.g. solve()'s IC setup) use Threads.@threads internally, so
+# an accidentally single-threaded run isn't wrong, just much slower and not
+# representative -- print this every run so that's never silently missed.
+println("Running test suite with Threads.nthreads() = ", Threads.nthreads(),
+        Threads.nthreads() == 1 ? " (WARNING: single-threaded -- run via scripts/run_tests.jl, or pass --threads=auto, for a representative run)" : "")
+
+@testset "Wavezone" begin
+    include("test_solve_api.jl")
+    include("test_scattering_infrastructure.jl")
+    include("test_incoming_radiation.jl")
+    include("test_incident_energy.jl")
+    include("test_binary_scattering.jl")
+    include("test_slice_charges.jl")
+    include("test_potential.jl")
+    include("test_maxwell_bc.jl")
+    include("test_maxwell_diagnostics.jl")
+    include("test_potential_dipole.jl")
+    include("test_potential_layer_geometry.jl")
+    include("test_potential_layer_exact.jl")
+    include("test_potential_layer_diagnostics.jl")
+    include("test_potential_hyperboloidal.jl")
+    include("test_potential_layer_constraints.jl")
+    include("test_operators.jl")
+    include("test_absorbing_excision_bc.jl")
+    include("test_rk_algorithms.jl")
+    include("test_interface_sat_geometry.jl")
+    include("test_inner_shell_geometry.jl")
+    include("test_mortar.jl")
+    include("test_absorber_flux.jl")
+    include("test_shell_interface.jl")
+    include("test_interface_flux_form.jl")
+    include("test_shell_overlap.jl")
+    include("test_binary_charge_dipole.jl")
+    include("test_potential_dipole_injector.jl")
+    include("test_rotating_maxwell_bc.jl")
+    include("test_scattered_field.jl")
+    include("test_scri_error.jl")
+    include("test_maxwell_scri_modes.jl")
+    include("test_discrete_seed.jl")
+    include("test_shell_gauge_damping.jl")
+    include("test_hyperboloidal_layer.jl")
+    include("test_embedded_hyperboloidal_layer.jl")
+    include("test_layer_energy_identity.jl")
+    include("test_potential_layer.jl")
+    include("test_potential_layer_forms.jl")
+    include("test_radiation_diagnostics.jl")
+    include("test_convergence.jl")
+    include("test_moving_excision.jl")
+    include("test_live_history.jl")
+    include("test_gpu_parity.jl")
+end

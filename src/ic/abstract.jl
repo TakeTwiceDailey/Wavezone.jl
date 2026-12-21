@@ -1,34 +1,26 @@
 """
     AbstractInitialCondition
 
-Supertype for initial data. A concrete subtype carries its physical
-parameters as ordinary fields so `solve()` can pass it through setup and,
-when requested, analytic boundary/error kernels without global state.
+Supertype of initial data. A subtype holds its parameters as plain fields.
 
-Every problem must provide `seed_fU(ic,xμ)`. Its default calls `fU`, so exact
-solutions need only implement `fU`; initial-data-only problems override
-`seed_fU` directly and need no analytic continuation in time. A
-hyperboloidal problem additionally provides `hyperboloidal_seed_fU` and opts
-in via `supports_hyperboloidal_layer`.
+# Defining initial data
 
-Optional overrides (defaults live in `src/solve.jl`):
-- `has_reference_solution(ic)=true`, with `fU(ic,xμ)`, enables analytic
-  vacuum error diagnostics. A non-vacuum model must opt in separately for
-  the complete `(model,ic)` pair. A layer reference additionally opts in via
-  `supports_hyperboloidal_reference` and implements `hyperboloidal_fU`.
-- `outer_bc_fU(ic, xμ)`: the exact value `SAT_out` relaxes the outer radial
-  boundary toward; defaults to `fU`. Only override this to `Zero` (or
-  similar) as a deliberate, temporary stand-in when `fU` is expensive to
-  evaluate repeatedly -- it makes the outer boundary condition physically
-  wrong, so any accuracy/convergence result taken with it overridden is not
-  meaningful (see `BinaryScalarChargeIC`'s `outer_bc` field for the
-  supported way to do this).
-- `∂tfU(ic,xμ)`: required together with `fU` when `excise=true`; an IC
-  that supplies non-reference boundary data opts in via
-  `supports_excision_boundary`.
-- `φ_of`, `crossing_velocity`, `orbit_params`, `excision_safety_checks`:
-  only needed if the IC has its own excision-boundary geometry/motion (see
-  `BinaryScalarChargeIC` for a non-default example).
+With a known solution, define `Wavezone.fU(ic, xμ)`, the state at the point
+`xμ = (t, x, y, z)`, and `Wavezone.has_reference_solution(ic) = true`. The solution then
+provides the initial data, the boundary data and the reference for errors.
+
+Without one, define `Wavezone.seed_fU(ic, xμ)`, which is only evaluated at the start. Such
+data need a hyperboloidal layer, because there is no outer boundary data.
+
+Further methods are needed for:
+
+- **A hyperboloidal layer:** `supports_hyperboloidal_layer(ic) = true` and
+  `hyperboloidal_seed_fU`, the rescaled state in the layer. To measure errors there as
+  well, `supports_hyperboloidal_reference(ic) = true` and `hyperboloidal_fU`.
+- **Excision with exact data:** `supports_excision_boundary(ic) = true` and `∂tfU(ic, xμ)`,
+  the time derivative of `fU`.
+- **A different excised region or motion:** `φ_of`, `crossing_velocity`, `orbit_params` and
+  `excision_safety_checks`. [`BinaryScalarChargeIC`](@ref) is an example.
 """
 abstract type AbstractInitialCondition end
 

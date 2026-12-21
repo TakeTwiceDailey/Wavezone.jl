@@ -13,9 +13,7 @@
 """
     DirectionalOperator(; x, y, z)
 
-Composite spatial operator for the inner cube using a different
-`AbstractSpatialOperator` per Cartesian axis. See `OuterDirectionalOperator`
-for the outer cubed-sphere shell's (radial, p, q) counterpart.
+Different operators along the three axes of the cube.
 """
 struct DirectionalOperator{OX<:AbstractSpatialOperator,OY<:AbstractSpatialOperator,OZ<:AbstractSpatialOperator} <: AbstractSpatialOperator
     x::OX
@@ -31,13 +29,11 @@ DirectionalOperator(; x, y, z) = DirectionalOperator(x, y, z)
 @inline region_alpha_min(op::DirectionalOperator) = min(alpha_range(op.x)[1], alpha_range(op.y)[1], alpha_range(op.z)[1])
 
 """
-    OuterDirectionalOperator(; radial, transverse=nothing, p=transverse, q=transverse)
+    OuterDirectionalOperator(; radial, transverse)
+    OuterDirectionalOperator(; radial, p, q)
 
-Composite spatial operator for the outer cubed-sphere shell using a
-different `AbstractSpatialOperator` in the radial direction than in the two
-transverse (angular) directions `p`/`q` on each cubed-sphere face. Pass `p`
-and `q` separately only if they genuinely need to differ from one another;
-otherwise `transverse` sets both.
+Different operators along the radial and the angular directions of the outer patches. `p`
+and `q` set the two angular directions separately.
 """
 struct OuterDirectionalOperator{OR<:AbstractSpatialOperator,OP<:AbstractSpatialOperator,OQ<:AbstractSpatialOperator} <: AbstractSpatialOperator
     radial::OR
@@ -61,12 +57,14 @@ end
 @inline max_boundary_width(op::OuterDirectionalOperator) = max(boundary_width(op.radial), boundary_width(op.p), boundary_width(op.q))
 
 """
-    WaveOperator(op::AbstractSpatialOperator)
-    WaveOperator(inner::AbstractSpatialOperator, outer::AbstractSpatialOperator)
+    WaveOperator(op)
+    WaveOperator(inner, outer)
 
-Pairs the spatial operator used on the inner-cube domain with the one used
-on the outer cubed-sphere shell. `WaveOperator(op)` uses the same operator
-for both, matching the uniform (non-composite) default behavior.
+The operators for the whole grid: `inner` for the cube and `outer` for the outer patches.
+With one argument, both use the same operator.
+
+`inner` can be a [`DirectionalOperator`](@ref) and `outer` an
+[`OuterDirectionalOperator`](@ref).
 """
 struct WaveOperator{IN<:AbstractSpatialOperator,OUT<:AbstractSpatialOperator}
     inner::IN

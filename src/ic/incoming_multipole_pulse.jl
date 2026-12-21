@@ -1,9 +1,8 @@
 """
     ZeroInitialData()
 
-Identically zero Cauchy and hyperboloidal initial data.  This is the natural
-seed for a problem in which incident radiation is created later by a compact
-Cartesian source model.
+A scalar field that vanishes at the start. Use it with a source model such as
+[`IncomingMultipoleInjector`](@ref).
 """
 struct ZeroInitialData <: AbstractInitialCondition end
 
@@ -15,25 +14,26 @@ supports_hyperboloidal_layer(::ZeroInitialData) = true
 abstract type AbstractIncomingMultipoleIC <: AbstractInitialCondition end
 
 """
-    IncomingMultipolePulseIC(; amplitude=1, center=38, width=8,
-                               frequency=0.4, phase=0, ell=1, m=1)
+    IncomingMultipolePulseIC(; amplitude=1, center=38, width=8, frequency=0.4,
+                               phase=0, ell=1, m=1)
 
-Compact, exactly ingoing initial data for one sectoral scalar multipole.
-The complex generating profile is
+A compact pulse of incoming radiation with a single multipole. The field is the real part
+of ``(\\partial_x \\pm i\\partial_y)^\\ell\\,[f(v)/r]``, normalized to ``Y_{\\ell m}``, with
 
-    f(v) = amplitude * bump((v-center)/width)
-           * exp(-i*frequency*(v-center) + i*phase),  v=t+r,
+```math
+f(v) = A\\,B\\left(\\frac{v-v_0}{w}\\right)e^{-i\\omega(v-v_0)+i\\delta}, \\qquad
+B(z) = \\exp\\left(1-\\frac{1}{1-z^2}\\right), \\qquad v = t+r .
+```
 
-and the real evolved field is obtained from
-`(partial_x + i*sign(m)*partial_y)^ell [f(v)/r]`, normalized to the
-standard `Y_ell,m` convention.  Supported modes are `(ell,m)=(0,0)`,
-`(1,+/-1)`, and `(2,+/-2)`.  The compact shell is required to lie strictly
-inside the cube's inscribed sphere, so every outer block starts at exactly
-zero.
+``A`` is `amplitude`, ``v_0`` is `center`, ``w`` is `width`, ``\\omega`` is `frequency` and
+``\\delta`` is `phase`. The sign is that of `m`. The available modes `(ell, m)` are `(0, 0)`,
+`(1, ±1)` and `(2, ±2)`.
 
-This type deliberately provides initial data only.  The advanced-time
-formula is singular if analytically continued through its focus, whereas
-the regular numerical Cauchy evolution focuses and re-emerges smoothly.
+As initial data, the pulse fills the shell `center - width < r < center + width`, which must
+lie inside the cube: `center + width < l/2`. It runs to the origin, passes through it and
+leaves as an outgoing wave. There is no exact solution to compare with.
+
+It also serves as the signal of an [`IncomingMultipoleInjector`](@ref).
 """
 struct IncomingMultipolePulseIC <: AbstractIncomingMultipoleIC
     amplitude::Data.Number
@@ -65,38 +65,20 @@ function IncomingMultipolePulseIC(; amplitude=one(Data.Number),
 end
 
 """
-    IncomingMultipoleToneBurstIC(; amplitude=1, center=1460,
-                                   plateau_width=1200, ramp_width=800,
-                                   frequency=0.0275, phase=0,
+    IncomingMultipoleToneBurstIC(; amplitude=1, center=1460, plateau_width=1200,
+                                   ramp_width=800, frequency=0.0275, phase=0,
                                    ell=1, m=1)
 
-Compact flat-top advanced-time multipole profile for narrow-band scattering
-experiments.  With `v=t+r`, `p=plateau_width`, and `w=ramp_width`, define
+An incoming multipole wave with a long stretch of constant amplitude, for signals with a
+narrow frequency band.
 
-    v1 = center-p/2-w,  v2 = center-p/2,
-    v3 = center+p/2,    v4 = center+p/2+w.
+It is like [`IncomingMultipolePulseIC`](@ref), but with an envelope that is 1 over
+`plateau_width` around `center` and falls to 0 over `ramp_width` on either side. The ramps
+are smooth, with seven continuous derivatives.
 
-The real envelope is zero outside `[v1,v4]`, one on `[v2,v3]`, and uses the
-degree-15 `C7` smoothstep
-
-    S(q)=6435q^8-40040q^9+108108q^10-163800q^11
-         +150150q^12-83160q^13+25740q^14-3432q^15
-
-as `S((v-v1)/w)` on turn-on and `S((v4-v)/w)` on turn-off.  The complex
-generating profile is
-
-    f(v) = amplitude * envelope(v)
-           * exp(-i*frequency*(v-center)+i*phase).
-
-All derivatives through order seven match at the four joins; the first three
-are evaluated analytically for the exact incoming multipole and annular
-injector machinery.  Supported modes are `(ell,m)=(0,0)`, `(1,+/-1)`, and
-`(2,+/-2)`.
-
-The long defaults are intended for `ZeroInitialData()` plus an
-[`IncomingMultipoleInjector`](@ref), not as data confined inside the default
-Cartesian cube.  Shorter profiles may also be used directly as initial data
-when their complete support fits inside the cube's inscribed sphere.
+With its long default duration it is meant as the signal of an
+[`IncomingMultipoleInjector`](@ref). A short burst that fits inside the cube can also be
+used as initial data.
 """
 struct IncomingMultipoleToneBurstIC <: AbstractIncomingMultipoleIC
     amplitude::Data.Number

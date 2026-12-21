@@ -5,26 +5,24 @@
 # source model (IncomingPotentialDipoleInjector).
 
 """
-    BinaryAbsorberPotentialIC(; R=21, ω=0.022, φ=0, κ=0, θ=π, κg=0,
-                                γ0=0, layer=InertialPotential())
+    BinaryAbsorberPotentialIC(; R=21, ω=0.022, φ=0, κ=0, θ=π, κg=0, γ0=0,
+                                layer=InertialPotential())
 
-Zero initial 4-potential, with two bodies at phases `ω t + φ` and
-`ω t + φ + π` on a circle of radius `R`. Each body is excised, wrapped by an
-overset shell (`two_spheres`, `shell_interface`, `shell_interior`), and its
-inner surface carries `RotatingMaxwellBC(κ, θ, κg, Ω = ω)`.
+Two orbiting bodies with electromagnetic boundary conditions, in a field that vanishes at
+the start. Combine it with an [`IncomingPotentialDipoleInjector`](@ref) to scatter waves off
+the bodies.
 
-- `κ = 0`: a totally absorbing surface in the corotating frame (`Z = 1`).
-- `κ = 1, θ = π`: a corotating perfect conductor, the reflecting control.
-- `ω = 0`: static bodies (the static control); the condition is then the
-  static family.
+The bodies move on a circle of radius `R` with angular velocity `ω`, starting from the phase
+`φ`, and rotate at the same rate. Each needs a body-fitted shell:
+`solve(...; inner_shell=true)`.
 
-The bodies corotate with synchronous spin, which is what makes `K` the
-surface's rest frame and the helical identity exact. The kinematics, level set
-and excision traits are a charge-free `BinaryScalarChargeIC`'s.
+`κ` and `θ` set the reflection in the frame of the rotating surface:
 
-The default `layer` is `InertialPotential()`, the formulation with a scri
-energy-flux diagnostic. The default `γ0 = 0` leaves the gauge undamped;
-damping (`γ0 > 0`) also runs in the moving shells (`∂tO_shift`).
+- `κ=0`: total absorption
+- `κ=1, θ=π`: a perfect conductor
+
+`κg` is the reflection of the gauge part of the field, and `γ0` the damping rate of the
+gauge constraint. With `ω=0` the bodies are at rest.
 """
 struct BinaryAbsorberPotentialIC{O<:BinaryScalarChargeIC,B<:RotatingMaxwellBC,G<:AbstractGaugeSource,
                                  F<:AbstractPotentialLayerForm} <: AbstractInitialCondition

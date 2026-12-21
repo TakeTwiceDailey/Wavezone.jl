@@ -332,12 +332,11 @@ end # module DP52Impl
 """
     DP52()
 
-Upwind SBP finite-difference operator: 5th order accurate in the interior,
-2nd order at boundaries (arXiv:2607.14403, "D_5-2"). The
-best-conditioned operator in the family (see the spectral-radius comment
-above); this codebase's tuned default combo pairs it with `RK53` at
-CFL=0.3. Wrap in `Asymmetric(DP52())` to use; see `DP52Dispersive` for the
-dispersion-preserving variant.
+Upwind SBP operator of 5th order in the interior and 2nd order at boundaries,
+``D_{5-2}`` in arXiv:2607.14403. Use it as `Asymmetric(DP52())`.
+
+It allows the largest time steps of the family together with [`DP31`](@ref), and is a good
+first choice, for example with [`RK53`](@ref).
 """
 struct DP52 <: SpatialOperatorKernel end
 

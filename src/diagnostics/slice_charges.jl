@@ -1,18 +1,17 @@
 """
-    SliceChargeDiagnosticSpec(; every=1, rotation_rate=0,
-                                normalization=1)
+    SliceChargeDiagnosticSpec(; every=1, rotation_rate=0, normalization=1)
 
-Optional physical charge diagnostics on a complete `tau=constant` slice.
-`rotation_rate` defines the helical Killing field and therefore the charge
-`Q_H=E-rotation_rate*Jz`.  `normalization` multiplies all three charges; use
-the same convention in the scri and interaction diagnostics when assembling
-a balance law.
+Record the energy and angular momentum of the field on each time slice, including the part
+in a hyperboloidal layer. Pass it to [`solve`](@ref) as `slice_charge_diagnostics`; the
+result is a [`SliceChargeDiagnostics`](@ref).
 
-The diagnostic is deliberately host-side.  CPU evolutions can be reduced
-directly.  GPU evolutions use [`extract_current_slice_charge`](@ref), which
-copies the three active state arrays (and the excision level set, when
-needed) into solver-owned host staging buffers before applying exactly the
-same quadrature.
+- `every`: time steps between samples. The start and the end are always sampled.
+- `rotation_rate`: the angular velocity ``\\Omega`` in the helical combination
+  ``E - \\Omega J_z`` of energy and angular momentum.
+- `normalization`: a factor for all charges. Use the same value in every diagnostic of an
+  energy budget.
+
+On a GPU every sample copies the fields to the host, so sample sparsely.
 """
 struct SliceChargeDiagnosticSpec
     every::Int
@@ -39,10 +38,10 @@ end
 """
     SliceChargeSample
 
-One complete-slice extraction.  `energy`, `angular_momentum_z`, and
-`helical_charge` are the physical totals.  The Cartesian/shell breakdown is
-retained so interface double counting, excision weighting, and a misplaced
-layer can be diagnosed without another evolution.
+One sample of the energy and angular momentum on a time slice. The totals are `energy`,
+`angular_momentum_z` and `helical_charge`; the fields `cartesian`, `shell1`, `shell2` and
+`shell3` hold the contribution of each part of the grid. The time series is
+[`SliceChargeDiagnostics`](@ref).
 """
 struct SliceChargeSample
     energy::Float64
@@ -59,7 +58,24 @@ struct SliceChargeSample
     shell3::SliceChargeContribution
 end
 
-"""Time series returned by `solve` after slice-charge diagnostics are wired."""
+"""
+    SliceChargeDiagnostics
+
+Energy and angular momentum on each time slice, from
+[`SliceChargeDiagnosticSpec`](@ref).
+
+Time series, one entry per sample:
+
+- `times`
+- `energy`, `angular_momentum_z`, `helical_charge`: totals over the whole grid. The helical
+  charge is ``E - \\Omega J_z``.
+- `cartesian_energy`, `cartesian_angular_momentum_z`: the part in the cube
+- `shell1_energy`, `shell1_angular_momentum_z`: the part in the outer patches
+- `shell2_energy`, `shell2_angular_momentum_z`: the part in the second set of patches
+- `shell3_energy`, `shell3_angular_momentum_z`: the part in the body-fitted shells
+
+Constants: `rotation_rate` and `normalization`.
+"""
 struct SliceChargeDiagnostics
     times::Vector{Float64}
     energy::Vector{Float64}
@@ -315,7 +331,7 @@ embedded-boundary `Halpha` weights as the error norm and omits points inside
 the excision surface.
 
 All arrays passed here must be host arrays.  Use
-[`extract_current_slice_charge`](@ref) at a solver call site so GPU state is
+`extract_current_slice_charge` at a solver call site so GPU state is
 staged correctly.
 """
 function extract_slice_charge(wop::WaveOperator,inner,shell1,shell1_geometry,

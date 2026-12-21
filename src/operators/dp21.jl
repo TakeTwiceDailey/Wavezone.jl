@@ -299,11 +299,11 @@ end # module DP21Impl
 """
     DP21()
 
-Upwind SBP finite-difference operator: 2nd order accurate in the interior,
-1st order at boundaries (arXiv:2607.14403, "D_2-1"). The
-worst-conditioned operator in the family (see the spectral-radius comment
-above) -- prefer a higher-order operator unless the minimal stencil width
-is specifically needed. Wrap in `Asymmetric(DP21())` to use.
+Upwind SBP operator of 2nd order in the interior and 1st order at boundaries,
+``D_{2-1}`` in arXiv:2607.14403. Use it as `Asymmetric(DP21())`.
+
+Its spectral radius is the largest of the standard operators, so it needs small time steps.
+[`DP31`](@ref) has the same stencil width and allows steps about three times larger.
 """
 struct DP21 <: SpatialOperatorKernel end
 

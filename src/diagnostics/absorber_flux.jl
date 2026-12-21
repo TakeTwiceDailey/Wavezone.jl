@@ -48,12 +48,17 @@
 """
     AbsorberFluxDiagnosticSpec(; every=1, rotation_rate=0, normalization=1)
 
-Sampling cadence and bookkeeping for the sharp-absorber work diagnostic.
-`rotation_rate` forms the helical combination `P_H = P_E - rotation_rate*P_J`;
-it is the binary's `Omega_b`, and matching it to the boundary condition's own
-`Omega` is the caller's responsibility -- `solve` asserts the pairing.
-`normalization` scales every power and time integral, and must match the value
-given to `ScriDiagnosticSpec` if a global balance is to close.
+Record the energy and angular momentum that pass through absorbing excision surfaces. Pass
+it to [`solve`](@ref) as `absorber_flux_diagnostics`; the result is an
+[`AbsorberFluxDiagnostics`](@ref).
+
+It needs body-fitted shells, `inner_shell=true`, whose inner boundary absorbs.
+
+- `every`: time steps between samples. The start and the end are always sampled.
+- `rotation_rate`: the angular velocity ``\\Omega`` in ``P_E - \\Omega P_J``. It must equal the
+  angular velocity of the absorbing boundary condition.
+- `normalization`: a factor for all powers and work. Use the same value in every diagnostic
+  of an energy budget.
 """
 struct AbsorberFluxDiagnosticSpec
     every::Int
@@ -72,14 +77,12 @@ function AbsorberFluxDiagnosticSpec(; every::Integer=1,
 end
 
 """
-One surface integral over every absorbing excision surface in the problem.
+    AbsorberFluxSample
 
-`energy_power` and `angular_momentum_power` are the FLUX forms -- work done ON
-the field (positive = the field gains; an absorber makes it negative), computed
-from the solution's own gradient. `helical_dissipation_rate` is the condition's
-own flux law in the body frame, `>= 0`, the model's guaranteed-sign form.
-`bc_residual` is the relative size of the condition's residual `U^-_ξ + κU^+_ξ`
-in the surface norm (scalar).
+One sample of the exchange with absorbing surfaces, with the fields `energy_power`,
+`angular_momentum_power`, `helical_dissipation_rate`, `bc_residual`, `surface_area`,
+`incident_energy_power` and `incident_angular_momentum_power`. The time series is
+[`AbsorberFluxDiagnostics`](@ref).
 """
 struct AbsorberFluxSample
     energy_power::Float64
@@ -97,13 +100,25 @@ AbsorberFluxSample(PE,PJ,DH,res,area) = AbsorberFluxSample(PE,PJ,DH,res,area,0.0
 """
     AbsorberFluxDiagnostics
 
-`WaveResult.absorber_flux`. Powers are work done ON the field, so
+Exchange of energy and angular momentum with absorbing surfaces, from
+[`AbsorberFluxDiagnosticSpec`](@ref). Powers are work done on the field, summed over all
+bodies, so absorption makes them negative.
 
-    helical_power = energy_power - Omega*angular_momentum_power
+Time series, one entry per sample:
 
-is negative in the continuum and equals `-helical_dissipation_rate` once the
-boundary condition is satisfied. Cumulative arrays use the same interpolatory
-time quadrature as the scri and interaction diagnostics.
+- `times`
+- `energy_power`, `angular_momentum_power`, `helical_power`: computed from the evolved field.
+  The helical combination is ``P_E - \\Omega P_J``.
+- `helical_dissipation_rate`: the loss that the boundary condition prescribes, never
+  negative. It equals `-helical_power` when the condition holds exactly.
+- `bc_residual`: relative size of the error in the boundary condition.
+- `energy_work`, `angular_momentum_work`, `helical_work`, `dissipated_helical_energy`: time
+  integrals.
+- `incident_energy_power`, `incident_angular_momentum_power`, `incident_energy_work`,
+  `incident_angular_momentum_work`: the share of the incident wave alone, in the
+  scattered-field formulation. Its net work over a complete pulse should vanish.
+
+Constants: `surface_area`, `rotation_rate` and `normalization`.
 """
 struct AbsorberFluxDiagnostics
     times::Vector{Float64}

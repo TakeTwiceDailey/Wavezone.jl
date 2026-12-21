@@ -450,12 +450,11 @@ end # module DP94Impl
 """
     DP94()
 
-Upwind SBP finite-difference operator: 9th order accurate in the interior,
-4th order at boundaries (arXiv:2607.14403, "D_9-4"). The
-highest-order operator in the family; no dedicated tuned CFL/RK combo
-exists in `test/test_convergence.jl` yet -- validate a CFL separately
-rather than carrying one over from `DP84`/`DP52`. Wrap in
-`Asymmetric(DP94())` to use.
+Upwind SBP operator of 9th order in the interior and 4th order at boundaries,
+``D_{9-4}`` in arXiv:2607.14403. Use it as `Asymmetric(DP94())`.
+
+The most accurate operator of the family. It pairs well with [`RK205`](@ref). It needs more
+than 16 grid points in every direction.
 """
 struct DP94 <: SpatialOperatorKernel end
 

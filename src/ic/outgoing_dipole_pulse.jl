@@ -1,30 +1,23 @@
 """
-    OutgoingDipolePulseIC(; Amp=1, r0=150, width=60, shape=1,
-                           direction=(1,2,3))
+    OutgoingDipolePulseIC(; Amp=1, r0=150, width=60, shape=1, direction=(1,2,3))
 
-Smooth, compactly supported, purely outgoing dipole solution of the flat
-massless wave equation. Starting with
+A smooth outgoing dipole pulse with compact support, an exact solution of the massless wave
+equation:
 
-    phi0(t,r) = f(t-r)/r,
+```math
+\\psi = p^i\\partial_i\\,\\frac{f(t-r)}{r}, \\qquad
+f(q) = A\\exp\\left[s\\left(1-\\frac{1}{1-z^2}\\right)\\right], \\qquad
+z = \\frac{q+r_0}{w},
+```
 
-the evolved physical field is `phi = p·grad(phi0)`, where `p` is the
-normalized `direction` and `f` is a C-infinity bump centered at retarded
-time `-r0` with half-width `width`. Requiring `r0>width` keeps the support
-away from the Cartesian origin for all `t>=0`, so the solution is smooth on
-the complete numerical domain while remaining angularly nontrivial.
+for ``|z|<1`` and zero elsewhere. ``A`` is `Amp`, ``s`` is `shape`, ``w`` is `width`, and
+``p^i`` is the normalized `direction`.
 
-The positive parameter `shape` multiplies the bump exponent,
+At the start the pulse fills the shell `r0 - width < r < r0 + width`. `r0` must exceed
+`width`, so that the solution is smooth at the origin. A larger `shape` makes the edges of
+the pulse smoother and easier to resolve.
 
-    f(q) = Amp * exp(shape * (1 - 1/(1-z^2))),
-    z = (q+r0)/width,
-
-inside `|z|<1`.  The historical profile is `shape=1`.  Larger values retain
-the same compact support and C-infinity regularity while moving derivative
-power away from extremely narrow endpoint lobes; this is useful for
-resolved flux-convergence tests without changing the propagation geometry.
-
-This IC also implements the regular conformal state used by the stationary
-hyperboloidal layer, including its finite value directly on scri.
+The solution is known in a hyperboloidal layer too, including at null infinity.
 """
 struct OutgoingDipolePulseIC <: AbstractInitialCondition
     Amp::Data.Number

@@ -3,13 +3,17 @@
 # they're solver-method choices, not part of the problem definition.
 
 """
-    WaveProblem(ic::AbstractInitialCondition; model=VacuumWave(), l=100.0,
-                Rout=nothing, tmax=default_tmax())
+    WaveProblem(ic; model=VacuumWave(), l=100.0, Rout=3l, tmax=20.0)
 
-The problem definition passed to `solve()`: an initial condition plus
-domain size (`l`, the inner cube's side length), optional outer radius
-(`Rout`, defaults to `Params`'s own default when unset), and the maximum
-coordinate time to run to.
+The problem to solve: initial data, equation, domain and final time.
+
+- `ic`: the initial condition, an [`AbstractInitialCondition`](@ref). It also selects
+  the evolved system, scalar or electromagnetic.
+- `model`: an [`AbstractWaveModel`](@ref) that adds sources inside the cube.
+- `l`: side length of the central cube.
+- `Rout`: outer radius of the grid. Leave it out when `solve` gets a hyperboloidal
+  `layer`, which sets the radius itself.
+- `tmax`: final time. The default is read from `WaveConfig.toml`.
 """
 struct WaveProblem{IC<:AbstractInitialCondition,M<:AbstractWaveModel}
     ic::IC
@@ -29,21 +33,30 @@ WaveProblem(ic::AbstractInitialCondition,l::Float64,
 """
     WaveResult
 
-`solve()`'s return value: the final simulation time and, when the complete
-model/initial-data pair provides an analytic reference, its final `L2`/`Linf`
-error. Both error fields are **relative**: each is divided by the same norm of
-the analytic solution itself, taken over the identical point set and
-quadrature weights (see `relative_norm`), so they are dimensionless and
-directly comparable between runs whose solutions differ in amplitude. They
-fall back to the absolute norm only when the analytic solution vanishes at
-every grid point. Both are `nothing` for initial-data-only problems. The
-legacy finite-radius shell-2 buffer is excluded from the norm; an enabled
-hyperboloidal layer, including scri, is included. `radiation` contains the
-requested future-null-infinity time series, `interaction` contains the
-Cartesian source/absorber work budget, and `slice_charges` contains the
-physical energy, z-angular momentum, and helical charge remaining on
-complete `tau=constant` slices. Each is `nothing` when its diagnostic was
-disabled.
+The return value of [`solve`](@ref).
+
+Errors are relative: each is divided by the same norm of the exact solution, over the
+same grid points. They are `nothing` when the problem has no exact solution or when
+`compute_error=false`.
+
+- `final_L2_error`, `final_Linf_error`: error over the cube and the outer patches,
+  including a hyperboloidal layer.
+- `cartesian_L2_error`: error over the cube alone.
+- `shell3_L2_error`: error over the body-fitted shells, or `nothing` without shells.
+- `t_final`: the time reached.
+- `state`: the final fields `(U, O, O2, O3, O4)` with `return_state=true`: the cube, the
+  outer patches, the second set of patches and the body-fitted shells.
+
+The other fields hold the requested diagnostics and are `nothing` otherwise:
+
+- `radiation`: [`RadiationDiagnostics`](@ref)
+- `interaction`: [`InteractionDiagnostics`](@ref)
+- `slice_charges`: [`SliceChargeDiagnostics`](@ref)
+- `absorber_flux`: [`AbsorberFluxDiagnostics`](@ref)
+- `maxwell`: [`MaxwellDiagnostics`](@ref)
+- `maxwell_scri`: [`MaxwellScriDiagnostics`](@ref)
+- `layer_energy`: [`LayerEnergyDiagnostics`](@ref)
+- `scri_error`: [`ScriErrorDiagnostics`](@ref)
 """
 struct WaveResult
     final_L2_error::Union{Nothing,Float64}
@@ -287,53 +300,104 @@ function damping_profile_checks(params)
     return nothing
 end
 
+# Thin wrapper around `_solve_impl`: `GC.gc(true)`/`CUDA.reclaim()` only free
+# anything once `_solve_impl` has returned and its large arrays (`Us`, `Os`,
+# `Λgeom`, `Φ`) have gone out of scope. Called inside its body, while those
+# are still live local variables, they would do nothing.
 """
     solve(prob::WaveProblem, op, alg; kwargs...) -> WaveResult
 
-Run a simulation: `prob` is the problem definition (initial condition,
-domain size, `tmax`), `op` the spatial operator (an `AbstractSpatialOperator`
-or a `WaveOperator` for mixing operators per region), `alg` the RK time
-integrator. Common keyword arguments: `res`/`n` (Cartesian/angular grid
-resolution), `nr`/`nr2` (shell-1/layer radial point counts), `CFL`,
-`m` (Klein-Gordon mass), `excise`/`R_orbit`/`r_exc` (embedded excision
-boundary), `visualize`, `save`. `frame_every` and `error_every` independently
-set their timestep cadences. `compute_error=nothing` selects analytic error
-diagnostics only when the complete model/initial-data pair opts in; use
-`false` to disable them explicitly. Initial-data-only runs return `nothing`
-in both error fields. Pass `scri_diagnostics=ScriDiagnosticSpec(...)` to
-extract radiation/news modes and canonical energy/angular-momentum fluxes
-from a hyperboloidal scri boundary. Pass
-`interaction_diagnostics=InteractionDiagnosticSpec(...)` to integrate
-Cartesian absorber and injector work with tensor-product SBP weights. Pass
-`slice_charge_diagnostics=SliceChargeDiagnosticSpec(...)` to measure the
-physical charges remaining on complete Cauchy/hyperboloidal slices. When
-`checkpoint_file` is supplied,
-every error sample is also appended immediately to a flushed TSV file, so it
-requires an analytic reference. When `history_prefix` is supplied, every scalar
-scri, Maxwell scri, and absorber-flux sample is also appended to a flushed TSV
-(`<prefix>_scri_live.tsv`, `_mscri_live.tsv`, `_surface_live.tsv`) the moment it
-is recorded, so a run that dies keeps its record up to that sample;
-`history_meta` is appended to their metadata line (see `read_live_history`).
+Evolve `prob` to its final time.
 
-Pass `layer=HyperboloidalLayerSpec(...)` to enable a stationary compact
-layer ending at future null infinity. `AlignedLayer()` places its onset on
-the shell-1/shell-2 interface; `EmbeddedLayer()` treats the onset as a
-smooth coefficient level set inside shell 1 and aligns only scri with the
-outer grid boundary. The historical `hyperboloidal_layer=true` keywords are
-retained as an aligned-placement compatibility path.
+`op` is the spatial operator, for example `Asymmetric(DP52())`, or a
+[`WaveOperator`](@ref) that combines several. `alg` is the time integrator, for example
+`RK53()`.
 
-`discrete_seed=true` (the default) replaces the seeded ψ_i (D_i in a layer)
-on every block by the discrete gradient its RHS measures the derivative
-constraint with, so that constraint is zero at t = 0, and repairs a
-4-potential's gauge constraint to its pointwise value (src/core/discrete_seed.jl). `false` keeps the pointwise analytic seed.
-`shell1_slope` fixes shell 1's radial map slope `dr/du` at the cube face
-(Params); the default `h*(nr-1)` ties the map to `nr`.
+```julia
+prob = WaveProblem(PlaneWaveIC(); tmax=5.0)
+result = solve(prob, Asymmetric(DP52()), RK53();
+               n=32, CFL=0.3, excise=false, save=false)
+result.final_L2_error
+```
 
-Thin wrapper around `_solve_impl`: `GC.gc(true)`/`CUDA.reclaim()` only free
-anything once `_solve_impl` has actually returned and its large arrays
-(`Us`/`Os`/`Λgeom`/`Φ`) have gone out of scope -- calling them from inside
-`_solve_impl`'s own body, while those arrays are still its live local
-variables, would be a no-op.
+# Resolution and time step
+
+- `n`: grid points along each side of the cube, and along the angular directions of the
+  outer patches. Without it, `res` from 1 to 6 selects `n` from 81 to 181.
+- `nr=n`: radial points of the outer patches.
+- `nr2=nr`: radial points of the second set of patches, which only an aligned layer uses.
+- `CFL`: sets the time step. The default is read from `WaveConfig.toml`. Its meaning
+  depends on the grid: the step is `CFL*h` on the plain grid, and `CFL*h` divided by the
+  largest sum of coordinate speeds with an embedded layer.
+
+# Equation
+
+- `m`: Klein-Gordon mass. The default is read from `WaveConfig.toml`. It must be zero with
+  a hyperboloidal layer.
+- `layer`: a [`HyperboloidalLayerSpec`](@ref), to extend the grid to null infinity.
+- `con_damp=0.1`: damping rate ``\\gamma_2`` of the derivative constraint.
+- `damp_peak=1`, `gauge_damp_peak=1`, `damp_radius`, `damp_width`: multiply the derivative
+  and gauge damping by up to these peaks in a Gaussian ring around each excised body.
+
+# Excision
+
+- `excise=true`: cut the excised region out of the cube.
+- `r_exc=l/14`: radius of the excised sphere.
+- `R_orbit=0`: radius of the sphere's circular orbit; zero keeps it at the centre.
+- `ω=0.75/R_orbit`: angular velocity of the orbit.
+
+Initial conditions for binaries set the orbit themselves.
+
+# Body-fitted shells
+
+- `inner_shell=false`: surround each excised body with its own spherical grid. The initial
+  condition must support this.
+- `R3_in`, `R3_out`: inner and outer radius of the shells. Both are required.
+- `nr3=9`, `na3=9`: radial and angular points of the shells.
+- `shell_glue`: coupling to the cube, `:overlap` for overlapping grids or `:mortar` for a
+  shared surface.
+- `shell_gap=4`: width of the overlap in grid cells. The radius of the hole in the cube is
+  then `R3_out - shell_gap*h`, and `r_exc` must not be given.
+- `max_cfl_penalty=1.5`: stop with an error if the shells would shorten the time step by
+  more than this factor.
+
+# Diagnostics
+
+- `compute_error`: compare with the exact solution. By default this happens whenever there
+  is one.
+- `error_every`: time steps between error samples. The default gives about 100 samples.
+- `scri_diagnostics`: a [`ScriDiagnosticSpec`](@ref)
+- `interaction_diagnostics`: an [`InteractionDiagnosticSpec`](@ref)
+- `slice_charge_diagnostics`: a [`SliceChargeDiagnosticSpec`](@ref)
+- `absorber_flux_diagnostics`: an [`AbsorberFluxDiagnosticSpec`](@ref)
+- `layer_energy_diagnostics`: a [`LayerEnergyDiagnosticSpec`](@ref)
+- `scri_error_diagnostics`: a [`ScriErrorDiagnosticSpec`](@ref)
+- `maxwell_diagnostics`: a [`MaxwellDiagnosticSpec`](@ref)
+- `maxwell_scri_diagnostics`: a [`MaxwellScriDiagnosticSpec`](@ref)
+
+# Output
+
+- `save=true`: write an HDF5 file to `outdir="3D_wave_data"`.
+- `checkpoint_file`: append every error sample to this text file as it is taken.
+- `history_prefix`: append the radiation and surface-flux samples to text files that start
+  with this prefix; see [`read_live_history`](@ref). `history_meta` is added to their
+  header.
+- `visualize=false`: draw frames of the equatorial plane in `framedir="frame_output"`,
+  every `frame_every` steps.
+- `return_state=false`: return the final fields in `result.state`.
+
+# Expert options
+
+- `discrete_seed=true`: start from discrete gradients of the initial field, so that the
+  constraints vanish on the grid at the start. `false` uses the exact derivatives.
+- `shell1_slope`: radial slope of the grid map at the surface of the cube. The default
+  depends on `nr`. Fix it in convergence studies where `nr` is not proportional to `n`.
+- `diss_psi=true`: apply the scheme's dissipation to the field itself as well as to its
+  derivatives. `false` gives the scheme of arXiv:2607.14403.
+
+The keywords `hyperboloidal_layer`, `outer_layers` and `Rout2` are an older way to set up
+an aligned layer; use `layer` instead. `mortar_L`, `mortar_theta`, `mortar_cadence` and
+`shell_exact_outer` exist for testing the shell coupling.
 """
 function solve(prob::WaveProblem, op::Union{AbstractSpatialOperator,WaveOperator}, alg::AbstractRKAlgorithm; kwargs...)
     try
@@ -1989,14 +2053,16 @@ function _solve_impl(prob::WaveProblem, op::Union{AbstractSpatialOperator,WaveOp
 end
 
 """
-    run_simulation(res=default_res(); kwargs...) -> WaveResult
+    run_simulation(res=1; kwargs...) -> WaveResult
 
-Convenience entry point matching the package's default setup (a binary
-orbiting scalar charge, `DP94` in the inner cube and outer shell, `RK205`
-time integration). `res` selects a built-in resolution, coarsest (1) to
-finest (6); pass `n` directly to use an arbitrary resolution instead. See
-`solve()` for the full API (explicit initial condition/operator/algorithm
-choice).
+Run the default setup: two orbiting scalar charges with excision, using `DP94` and `RK205`.
+
+`res` from 1 to 6 selects the resolution, `n` from 81 to 181. These are large runs.
+
+The initial condition, model, operators and integrator can be replaced with the keywords
+`ic`, `model`, `op` (cube), `op_outer` (outer patches) and `alg`. Many keywords of
+[`WaveProblem`](@ref) and [`solve`](@ref) are accepted too. Use `solve` directly for full
+control.
 """
 run_simulation(res::Integer=default_res(); visualize::Bool=false, tmax::Float64=default_tmax(),
     ic::AbstractInitialCondition=BinaryScalarChargeIC(),

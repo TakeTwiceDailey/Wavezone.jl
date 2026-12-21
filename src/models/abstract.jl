@@ -1,17 +1,22 @@
-"""Supertype for pointwise modifications of the Cartesian wave equation."""
+"""
+    AbstractWaveModel
+
+Supertype of the terms that can be added to the wave equation inside the cube. A subtype
+needs a method of [`Wavezone.cartesian_source`](@ref).
+"""
 abstract type AbstractWaveModel end
 
-"""The source-free flat wave/Klein--Gordon model used by existing problems."""
+"""
+    VacuumWave()
+
+The equation without sources. This is the default model.
+"""
 struct VacuumWave <: AbstractWaveModel end
 
 """
     CompositeWaveModel(first, second)
 
-Add two independent Cartesian lower-order models.  The type is deliberately
-binary (rather than storing a dynamically sized collection) so nested
-composites remain immutable, concretely typed, and safe to pass to CPU/GPU
-kernels.  This is useful, for example, when a prescribed incident-wave
-injector is combined with a compact scattering/absorption model.
+The sum of two models, for example an incoming wave and a scatterer. Nest it to add more.
 """
 struct CompositeWaveModel{A<:AbstractWaveModel,B<:AbstractWaveModel} <:
        AbstractWaveModel
@@ -32,19 +37,15 @@ has_reference_solution(model::AbstractWaveModel,initial_data,mass) =
 """
     cartesian_source(model, U, x, t, params) -> StateVector
 
-Pointwise lower-order source added to the Cartesian-block RHS. Models used
-with Wavezone must provide this method. Sources in this interface are required
-to vanish before the Cartesian/cubed-sphere interface; the shell and
-layer equations therefore remain homogeneous Klein--Gordon (massless in a
-hyperboloidal layer).
-With `excise=true`, the IC's injected `fU`/`partial_t fU` must also satisfy
-the modeled equation near the excision surface; the scattering fast path is
-normally used with `excise=false`.
+The term that `model` adds to the right-hand side of the first-order system at the point `x`
+of the cube. Define a method for every new [`AbstractWaveModel`](@ref).
 
-The return value is a first-order `StateVector` RHS. With the stored momentum
-`Psi=-partial_t psi`, a second-order source
-`partial_t^2 psi-Laplacian(psi)+m^2 psi=Q` contributes
-`StateVector(0,0,0,0,-Q)`.
+A source ``Q`` in ``\\partial_t^2\\psi - \\nabla^2\\psi + m^2\\psi = Q`` is returned as
+`StateVector(0, 0, 0, 0, -Q)`, because the code evolves ``\\Psi = -\\partial_t\\psi``. The
+current state is available as `U.ψ`, `U.ψx`, `U.ψy`, `U.ψz` and `U.Ψ`.
+
+The source must vanish before it reaches the surface of the cube. With an excised region that
+uses exact data, those data must solve the equation with the source included.
 """
 @inline cartesian_source(::VacuumWave,U,x,t,params) = Zero
 @inline cartesian_source(model::CompositeWaveModel,U,x,t,params) =

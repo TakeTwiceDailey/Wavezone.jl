@@ -18,25 +18,15 @@
 """
     LayerEnergyDiagnosticSpec(; every=1)
 
-Energy budget and constraint monitors of an embedded hyperboloidal layer,
-requested from [`solve`](@ref). Each sample records, over the Cartesian cube
-and shell 1 with their SBP norms:
+Record the energy budget and the constraints of a run with an embedded hyperboloidal layer.
+Pass it to [`solve`](@ref) as `layer_energy_diagnostics`; the result is a
+[`LayerEnergyDiagnostics`](@ref).
 
-- `energy`: the conserved ∂_τ Killing energy, `½(Ψ² + ψ_iψ_i)` in the cube and
-  `½aP² + bPD_n + ½(𝓛|D_⊥|² + aD_n²) − ½c_Ω u²` in shell 1;
-- `scri_power`: minus the discrete scri face row, `≥ 0` point by point;
-- `defect = (E(τ) − E(0) + ∫scri_power)/E(0)`: everything not accounted for by
-  the conservative system (SATs, damping, dissipation, time error);
-- `norm`: `½Σ(ψ² + ψ_iψ_i + Ψ²)` over both blocks, a positive growth monitor;
-- `scri_incoming`: `max |P − D_n|` on scri, the zero-speed mode the energy
-  does not control there;
-- `derivative_constraint_l2`/`_scri`: RMS of `C_i = ∂_i u − D_i` (with the
-  kernel's own discrete gradient) over shell 1 and on scri;
-- `gauge_constraint_l2`/`_scri`: the same for the rescaled gauge constraint
-  ĉ (4-potential only; `NaN` for a scalar).
+It needs the [`EmbeddedLayer`](@ref) placement and, for electromagnetic fields, the
+[`InertialPotential`](@ref) form.
 
-The `τ` integral of `scri_power` uses the scri cadence's quadrature, so
-`every` should resolve the radiation in time.
+- `every`: time steps between samples. The start and the end are always sampled.
+  The radiated power is integrated from these samples, so they must resolve it.
 """
 struct LayerEnergyDiagnosticSpec
     every::Int
@@ -47,7 +37,32 @@ function LayerEnergyDiagnosticSpec(; every::Integer=1)
     return LayerEnergyDiagnosticSpec(Int(every))
 end
 
-"""Time series returned as `WaveResult.layer_energy`; see [`LayerEnergyDiagnosticSpec`](@ref)."""
+"""
+    LayerEnergyDiagnostics
+
+Energy budget and constraints with an embedded layer, from
+[`LayerEnergyDiagnosticSpec`](@ref). For electromagnetic fields every quantity sums over the
+four components of the potential.
+
+Time series, one entry per sample:
+
+- `times`
+- `energy`, `cube_energy`, `shell_energy`: the conserved energy, in total, in the cube and in
+  the outer patches
+- `scri_power`, `radiated_energy`: the power leaving through null infinity, never negative,
+  and its time integral
+- `defect`: the relative error of the budget,
+  ``[E(\\tau) - E(0) + E_{\\rm rad}(\\tau)]/E(0)``. It collects everything that does not
+  conserve energy: coupling between grid blocks, damping, dissipation and time-stepping
+  errors.
+- `norm`: a positive measure of the size of all fields, to detect growth
+- `scri_incoming`: the largest incoming characteristic field at null infinity, which the
+  energy does not control
+- `derivative_constraint_l2`, `derivative_constraint_scri`: root mean square of the
+  derivative constraint in the outer patches and at null infinity
+- `gauge_constraint_l2`, `gauge_constraint_scri`: the same for the gauge constraint, or `NaN`
+  for a scalar field
+"""
 struct LayerEnergyDiagnostics
     times::Vector{Float64}
     energy::Vector{Float64}

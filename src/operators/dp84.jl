@@ -456,10 +456,10 @@ end # module DP84Impl
 """
     DP84()
 
-Upwind SBP finite-difference operator: 8th order accurate in the interior,
-4th order at boundaries (arXiv:2607.14403, "D_8-4"). This
-codebase's tuned combo (`test/test_convergence.jl`) pairs it with `RK205`
-at CFL<=0.8. Wrap in `Asymmetric(DP84())` to use.
+Upwind SBP operator of 8th order in the interior and 4th order at boundaries,
+``D_{8-4}`` in arXiv:2607.14403. Use it as `Asymmetric(DP84())`.
+
+It pairs well with [`RK205`](@ref). [`DP94`](@ref) costs the same per step.
 """
 struct DP84 <: SpatialOperatorKernel end
 

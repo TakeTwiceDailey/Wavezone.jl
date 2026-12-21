@@ -6,17 +6,23 @@
 const TWO_PI = 2*one(Data.Number)*π
 
 """
-    PlaneWaveIC(; Amp=1.0, k0x=3/250, k0y=3/250, k0z=3/250, m=default_mass())
+    PlaneWaveIC(; Amp=1, k0x=3/250, k0y=3/250, k0z=3/250, m=default_mass())
 
-Exact plane-wave solution of the (optionally massive) Klein-Gordon equation
-`∂ttψ = ∇²ψ - m²ψ`, used as an initial condition, boundary source, and error
-reference. `k0x`, `k0y`, `k0z` are ordinary (cycle, not angular) wavenumbers;
-the wave frequency `ω0` is derived from the dispersion relation
-`ω0 = sqrt(k0x²+k0y²+k0z²+(m/2π)²)` rather than stored as a field.
+A plane wave, an exact solution of the Klein-Gordon equation:
 
-Pass the same `m` given to `solve(...; m=...)` so this remains an exact
-solution of the equation actually being evolved -- both default to
-`default_mass()`, so leaving both unset already keeps them consistent.
+```math
+\\psi = A\\cos\\left[2\\pi(\\omega_0 t - k_i x^i)\\right], \\qquad
+\\omega_0^2 = k_i k^i + \\left(\\frac{m}{2\\pi}\\right)^2 .
+```
+
+The components `k0x`, `k0y`, `k0z` of ``k_i`` are inverse wavelengths, without a factor
+``2\\pi``. A mass `m` must equal the one given to [`solve`](@ref); by default both are read
+from `WaveConfig.toml`.
+
+Further keywords, such as `absorbing_boundary`, `two_spheres` and `shell_interface`, exist
+for testing boundary conditions and body-fitted shells. With `absorbing_boundary=true` the
+evolved field is no longer the plane wave, and the reported error measures the scattered
+field instead.
 """
 struct PlaneWaveIC <: AbstractInitialCondition
     Amp::Data.Number

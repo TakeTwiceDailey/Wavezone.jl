@@ -141,10 +141,10 @@ end
 """
     read_live_history(path) -> (meta, columns, data)
 
-Read a streamed history. `meta` is the metadata line (without `# `), `columns`
-the column names, and `data` a `Matrix{Float64}` with one row per complete
-sample. A trailing partial line, which a killed run can leave, is dropped; so
-is any other line whose field count does not match the header.
+Read a text file written by [`solve`](@ref) with `history_prefix`.
+
+Returns the metadata line, the column names, and a matrix with one row per sample.
+Incomplete lines, such as the last line of an interrupted run, are skipped.
 """
 function read_live_history(path::AbstractString)
     lines = readlines(path)
@@ -166,9 +166,11 @@ end
 """
     cumulative_time_integral(times, values)
 
-The cumulative time integral that `solve` uses for radiated energy and surface
-work (fourth-order composite interpolatory rule), for recomputing those columns
-from a streamed history.
+The running time integral of sampled `values`, starting from zero.
+
+It uses the rule by which [`solve`](@ref) computes radiated energies and work, of fourth
+order for uniformly spaced samples. Use it to recompute these from a file read with
+[`read_live_history`](@ref).
 """
 cumulative_time_integral(times::AbstractVector, values::AbstractVector) =
     _cumulative_interpolatory_integral(times, values)

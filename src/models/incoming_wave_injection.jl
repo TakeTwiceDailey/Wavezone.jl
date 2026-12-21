@@ -1,23 +1,23 @@
 """
     IncomingMultipoleInjector(profile; inner_radius, outer_radius)
 
-Compact Cartesian source that injects the advanced-time partial wave in
-`profile` through a spherical annulus.  Both `IncomingMultipolePulseIC` and
-`IncomingMultipoleToneBurstIC` use this same exact construction.  If `chi(r)` is one inside
-`inner_radius` and zero outside `outer_radius`, the prescribed second-order
-source is the commutator
+A source on the spherical shell `inner_radius < r < outer_radius` that creates the incoming
+wave `profile`: an [`IncomingMultipolePulseIC`](@ref),
+[`IncomingMultipoleToneBurstIC`](@ref) or [`PolynomialPulseIC`](@ref).
 
-    Q = (partial_t^2-Delta)(chi*psi_in)
-      = -2chi'*partial_r(psi_in) - (chi''+2chi'/r)*psi_in.
+The incoming wave appears inside the shell and nothing appears outside. Waves that come back
+pass through unchanged. With ``\\chi(r)`` falling smoothly from 1 to 0 across the shell, the
+source is
 
-Thus, before the wave focuses, the field inside the annulus is the desired
-purely incoming partial wave while the analytic target is zero outside.
-Unlike a naive oscillating volume source, it does not launch a second,
-uncontrolled outward packet.  After focusing, the regular numerical Cauchy
-solution is free to propagate back outward through the annulus.
+```math
+Q = (\\partial_t^2-\\nabla^2)(\\chi\\,\\psi_{\\rm in})
+  = -2\\chi'\\,\\partial_r\\psi_{\\rm in}
+    - \\left(\\chi''+\\frac{2\\chi'}{r}\\right)\\psi_{\\rm in}.
+```
 
-The cutoff is a degree-15 `C7` smoothstep.  Since `Q` contains two radial
-derivatives, the source remains `C5`, comfortably smooth for DP5-2.
+It needs a hyperboloidal layer and a massless field. `outer_radius` must be smaller than
+`l/2`, and the wave must reach it only after ``t = 0``; see
+[`injection_time_window`](@ref).
 """
 struct IncomingMultipoleInjector{P<:AbstractIncomingMultipoleIC} <: AbstractWaveModel
     pulse::P
@@ -38,9 +38,8 @@ end
 """
     injection_time_window(model) -> (start, stop)
 
-Open time interval during which the compact pulse intersects the source
-annulus.  Safety checks require `start>0`, so `ZeroInitialData()` is
-consistent with the driven solution at the initial slice.
+The time interval in which an injector is active. `start` must be positive for a run that
+begins with zero initial data.
 """
 @inline injection_time_window(model::IncomingMultipoleInjector) =
     let (support_start,support_stop) = incoming_profile_support(model.pulse)

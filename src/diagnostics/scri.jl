@@ -1,15 +1,16 @@
 """
-    ScriDiagnosticSpec(; lmax=4, every=1, rotation_rate=0,
-                         normalization=1)
+    ScriDiagnosticSpec(; lmax=4, every=1, rotation_rate=0, normalization=1)
 
-Optional future-null-infinity diagnostics requested from [`solve`](@ref).
-`lmax` selects all scalar spherical-harmonic modes with
-`0 <= ell <= lmax`, `every` is the completed-timestep sampling cadence,
-and `rotation_rate` defines the helical flux
-`E_dot - rotation_rate*Jz_dot`. `normalization=1` is the canonical scalar
-stress-tensor convention. A different value multiplies stress-tensor fluxes
-and their time integrals only; the radiation field, news, and their modes are
-unchanged.
+Record the scalar radiation at null infinity. Pass it to [`solve`](@ref) as
+`scri_diagnostics`; the result is a [`RadiationDiagnostics`](@ref). It needs a hyperboloidal
+layer.
+
+- `lmax`: record all spherical-harmonic modes with ``\\ell`` up to this value.
+- `every`: time steps between samples. The start and the end are always sampled.
+- `rotation_rate`: the angular velocity ``\\Omega`` in the helical combination
+  ``P_E - \\Omega P_J`` of energy and angular momentum.
+- `normalization`: a factor for all fluxes and radiated quantities. The field, the news and
+  their modes are not changed.
 """
 struct ScriDiagnosticSpec
     lmax::Int
@@ -29,7 +30,13 @@ function ScriDiagnosticSpec(; lmax::Integer=4, every::Integer=1,
                               Float64(normalization))
 end
 
-"""One instantaneous extraction on a cut of future null infinity."""
+"""
+    ScriSample
+
+One sample of the scalar radiation at null infinity, with the fields `energy_flux`,
+`angular_momentum_flux`, `helical_flux`, `field_modes` and `news_modes`. The time series is
+[`RadiationDiagnostics`](@ref).
+"""
 struct ScriSample
     energy_flux::Float64
     angular_momentum_flux::SVector{3,Float64}
@@ -41,12 +48,23 @@ end
 """
     RadiationDiagnostics
 
-Time series returned as `WaveResult.radiation` when scri diagnostics are
-enabled. Rows of `field_modes` and `news_modes` correspond to `times`; their
-columns use `(ell,m)` from `mode_l` and `mode_m`. Fluxes are positive
-outward. The cumulative quantities use fourth-order composite interpolatory
-quadrature on uniformly spaced sample blocks, with trapezoidal startup and
-any irregular forced-final interval.
+Scalar radiation at null infinity, from [`ScriDiagnosticSpec`](@ref). Fluxes are positive
+outward.
+
+Time series, one entry or row per sample:
+
+- `times`
+- `energy_flux`, `radiated_energy`: the energy flux and its time integral
+- `angular_momentum_flux`, `radiated_angular_momentum`: the same for angular momentum, with
+  columns `x`, `y`, `z`
+- `helical_flux`, `radiated_helical_energy`: the same for the combination
+  ``\\dot E - \\Omega\\dot J_z``
+- `field_modes`, `news_modes`: modes of the radiation field and of its time derivative, one
+  column per mode. `mode_l` and `mode_m` give the mode of each column, and
+  [`scri_mode_index`](@ref) the column of a mode.
+
+Constants: `radius` of null infinity on the grid, `quadrature_area` of the unit sphere as
+integrated on the grid, `rotation_rate` and `normalization`.
 """
 struct RadiationDiagnostics
     times::Vector{Float64}
@@ -101,6 +119,12 @@ mutable struct ScriHistory
     news_modes::Matrix{ComplexF64}
 end
 
+"""
+    scri_mode_index(ell, m) -> Int
+
+The column of the mode `(ell, m)` in `field_modes` and `news_modes` of
+[`RadiationDiagnostics`](@ref), which is `ell^2 + ell + m + 1`.
+"""
 @inline scri_mode_index(ell::Integer,m::Integer) = ell^2+ell+m+1
 
 function _scri_mode_labels(lmax::Integer)
@@ -117,10 +141,13 @@ end
 """
     scalar_spherical_harmonic(ell, m, nx, ny, nz)
 
-Normalized complex scalar spherical harmonic evaluated on a unit Cartesian
-direction. The convention includes the Condon--Shortley phase and therefore
-has `Y_11 = -sqrt(3/(8pi))*(nx+i*ny)` and
-`Y_l,-m = (-1)^m*conj(Y_lm)`.
+The complex spherical harmonic ``Y_{\\ell m}`` in the direction of the unit vector
+`(nx, ny, nz)`. It is orthonormal and includes the Condon-Shortley phase, so
+
+```math
+Y_{11} = -\\sqrt{\\frac{3}{8\\pi}}\\,(n_x + i n_y), \\qquad
+Y_{\\ell,-m} = (-1)^m\\,\\overline{Y_{\\ell m}} .
+```
 """
 function scalar_spherical_harmonic(ell::Integer,m::Integer,
                                     nx::Real,ny::Real,nz::Real)

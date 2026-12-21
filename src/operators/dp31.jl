@@ -281,12 +281,11 @@ end # module DP31Impl
 """
     DP31()
 
-Upwind SBP finite-difference operator: 3rd order accurate in the interior,
-1st order at boundaries (arXiv:2607.14403, "D_3-1"). Same
-interior stencil width as `DP21` but roughly 3x better-conditioned (see the
-spectral-radius comment above) -- a reasonable default if `DP21`'s minimal
-stencil width is wanted without its CFL restriction. Wrap in
-`Asymmetric(DP31())` to use.
+Upwind SBP operator of 3rd order in the interior and 1st order at boundaries,
+``D_{3-1}`` in arXiv:2607.14403. Use it as `Asymmetric(DP31())`.
+
+The cheapest useful operator: it has the same stencil width as [`DP21`](@ref) but allows much
+larger time steps.
 """
 struct DP31 <: SpatialOperatorKernel end
 

@@ -388,11 +388,11 @@ end # module DP73DispImpl
 """
     DP73Dispersive()
 
-Dispersion-relation-preserving variant of `DP73`: same 7th order interior /
-3rd order boundary accuracy, but uses a wider, dispersion-optimized
-interior stencil (arXiv:2607.14403's DRP block) at the cost
-of a smaller stable CFL than the plain operator. Wrap in
-`Asymmetric(DP73Dispersive())` to use.
+Variant of [`DP73`](@ref) with the same order of accuracy, 7th in the interior and 3rd at
+boundaries, and a wider stencil that is optimized to keep the speed of short waves right.
+Use it as `Asymmetric(DP73Dispersive())`.
+
+It allows smaller time steps than `DP73`.
 """
 struct DP73Dispersive <: SpatialOperatorKernel end
 

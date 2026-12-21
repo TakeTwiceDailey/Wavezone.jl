@@ -391,11 +391,10 @@ end # module DP63Impl
 """
     DP63()
 
-Upwind SBP finite-difference operator: 6th order accurate in the interior,
-3rd order at boundaries (arXiv:2607.14403, "D_6-3").
-Unremarkable conditioning relative to the rest of the family (see the
-spectral-radius comment above). Wrap in `Asymmetric(DP63())` to use; see
-`DP63Dispersive` for the dispersion-preserving variant.
+Upwind SBP operator of 6th order in the interior and 3rd order at boundaries,
+``D_{6-3}`` in arXiv:2607.14403. Use it as `Asymmetric(DP63())`.
+
+[`DP73`](@ref) costs the same per step and allows larger time steps.
 """
 struct DP63 <: SpatialOperatorKernel end
 

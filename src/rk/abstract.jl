@@ -1,18 +1,9 @@
 """
     AbstractRKAlgorithm
 
-Supertype for explicit low-storage Runge-Kutta time integrators, each a
-data-bearing subtype selected by ordinary Julia dispatch (mirroring
-`AbstractSpatialOperator` in `src/operators/`). Two families, both from
-Ketcheson's "Runge-Kutta methods with minimum storage implementations"
-(2010):
-- `ThreeSStarRK` (`register_count=4`): registers S1,S2,S3,Sf, coefficients
-  `(γ1s,γ2s,γ3s,δs,βs)` per stage.
-- `TwoSStarRK` (`register_count=3`): registers S1,S2,Sf, coefficients
-  `(γ1s,γ2s,βs)` per stage.
-
-See `src/rk/three_s_star_tableaus.jl`/`src/rk/two_s_star_tableaus.jl` for
-the concrete schemes.
+Supertype of the time integrators: explicit Runge-Kutta methods in low-storage form.
+[`ThreeSStarRK`](@ref) methods keep four copies of the state and [`TwoSStarRK`](@ref)
+methods three.
 """
 abstract type AbstractRKAlgorithm end
 
@@ -53,6 +44,13 @@ end
 RKCoeffs2S(γ1s::Tuple, γ2s::Tuple, βs::Tuple) =
     RKCoeffs2S(Data.Number.(γ1s), Data.Number.(γ2s), Data.Number.(βs))
 
+"""
+    ThreeSStarRK
+
+An explicit Runge-Kutta method in low-storage 3S* form, which keeps four copies
+of the state. Constructors: [`RK32`](@ref), [`RK53`](@ref), [`RK94`](@ref),
+[`RK105`](@ref), [`RK173`](@ref), [`RK184`](@ref) and [`RK205`](@ref).
+"""
 struct ThreeSStarRK{N} <: AbstractRKAlgorithm
     coeffs::RKCoeffs3S{N}
     cs::NTuple{N,Data.Number}      # cs[i] = fractional time (in units of ht) of the RHS eval feeding stage i
@@ -63,6 +61,12 @@ end
 ThreeSStarRK(coeffs::RKCoeffs3S{N}, cs::Tuple, reads_and_writes::Int, name::String, order::Int) where N =
     ThreeSStarRK(coeffs, Data.Number.(cs), reads_and_writes, name, order)
 
+"""
+    TwoSStarRK
+
+An explicit Runge-Kutta method in low-storage 2S* form, which keeps three copies
+of the state. Constructors: [`RK33`](@ref) and [`RK54`](@ref).
+"""
 struct TwoSStarRK{N} <: AbstractRKAlgorithm
     coeffs::RKCoeffs2S{N}
     cs::NTuple{N,Data.Number}

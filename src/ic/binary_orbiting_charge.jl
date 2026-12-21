@@ -16,37 +16,35 @@ using SpecialFunctions, FastGaussQuadrature
 @enum SeedMode EternalSeed UniformSeed ZeroSeed
 
 """
-    BinaryScalarChargeIC(; q=1.0, R=100/6, ω=0.75/(100/6), φ=0.0, m=default_mass(),
-                            t_lookback=200.0, n_panels=64, quad_order=8, seed=:eternal,
-                            exact_outer_bc=true)
+    BinaryScalarChargeIC(; q=1, R=100/6, ω=0.75/R, φ=0, m=default_mass(), kwargs...)
 
-Exact retarded-time solution for two equal scalar charges on a common
-circular orbit of radius `R`, diametrically opposite each other (phases `φ`
-and `φ+π`). For `m=0` this is the Liénard-Wiechert solution of the flat
-massless wave equation. An optional nonzero `m` adds the Bessel-function
-tail required by the massive Klein–Gordon equation (Poisson 2011 formalism).
-The excision boundaries orbit with the charges themselves (see
-`orbit_params`/`φ_of`/`crossing_velocity` below).
+The exact retarded field of two equal scalar charges `q` on a circular orbit.
 
-Keyword arguments:
-- `q`, `R`, `ω`, `φ`: charge magnitude, orbital radius, angular velocity, and
-  initial phase of charge 1 (charge 2 sits at `φ+π`).
-- `m`: Klein-Gordon mass, shared with `solve(...; m=...)`.
-- `t_lookback`, `n_panels`, `quad_order`: the tail integral's look-back
-  window, composite-quadrature panel count, and Gauss-Legendre order per
-  panel -- chosen empirically for convergence, not fixed constants.
-- `seed`: what `solve()` uses to seed active grid points at t=0 --
-  `:eternal` (default: the true orbiting solution everywhere), `:uniform`
-  (a uniform-motion stand-in, useful for isolating boundary-injection error
-  from background dispersion error), or `:zero` (cold start). The excision
-  boundaries always inject the true orbiting solution regardless of `seed`.
-- `exact_outer_bc`: whether the outer radial boundary (`SAT_out`) relaxes
-  toward the true retarded-time solution (default, `true`) or toward `Zero`
-  (`false`) -- `fU` is expensive here (a root solve plus quadrature per
-  point per stage), so `false` is a deliberate, cheap stand-in for
-  iterating on other parts of a run. It makes the outer boundary condition
-  physically wrong, so leave this at `true` for any run whose accuracy or
-  convergence you intend to trust.
+The charges sit opposite each other on a circle of radius `R` and move with angular
+velocity `ω`, starting from the phase `φ`. The default of `ω` refers to the default `R`, so
+give both when you change one. The excised region moves with the charges.
+
+The massless field is known in a hyperboloidal layer too. A nonzero `m` adds a tail
+integral over the past of the orbit, and only works on a finite grid.
+
+# Keywords
+
+- `two_spheres=false`: excise a sphere around each charge, instead of one smooth surface
+  with two lobes.
+- `shell_interface=false`, `shell_interior=false`: take the data on and inside the hole in
+  the cube from body-fitted shells. Use both, with `two_spheres=true` and
+  `solve(...; inner_shell=true)`.
+- `absorbing_boundary=false`, `absorber_Z=1`: make the excised surfaces absorb, with
+  impedance `absorber_Z`, instead of imposing the exact field. The exact field is then no
+  longer the solution.
+- `seed=:eternal`: initial data. `:eternal` is the exact field, `:uniform` the field of
+  charges in uniform motion and `:zero` starts from nothing.
+- `exact_outer_bc=true`: impose the exact field at a finite outer boundary. `false` is
+  cheaper but gives a wrong solution, so use it only for trials.
+- `t_lookback=200`, `n_panels=64`, `quad_order=8`: length and quadrature of the tail
+  integral for `m != 0`.
+- `normalized_level_set=false`: describe the excised region by an approximate signed
+  distance.
 """
 struct BinaryScalarChargeIC{Nq} <: AbstractInitialCondition
     q::Float64            # charge magnitude (both charges, same sign)

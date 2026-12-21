@@ -3,23 +3,42 @@
 # Must be included before src/physics.jl and src/operators/*.jl, both of
 # which reference StateVector/ThreeTensor/etc. at parse time.
 
-"""Marker hierarchy for the placement of a stationary hyperboloidal layer."""
+"""
+    AbstractHyperboloidalPlacement
+
+Supertype of the placements of a hyperboloidal layer in the grid,
+[`EmbeddedLayer`](@ref) and [`AlignedLayer`](@ref).
+"""
 abstract type AbstractHyperboloidalPlacement end
 
-"""The layer onset is the spherical interface between shell 1 and shell 2."""
+"""
+    AlignedLayer()
+
+Put the hyperboloidal layer on its own, second set of six patches, with `nr2` radial
+points. The first set ends at the onset, which must be larger than `l`.
+"""
 struct AlignedLayer <: AbstractHyperboloidalPlacement end
 
-"""The layer onset is the embedded level set `rho=onset` inside shell 1."""
+"""
+    EmbeddedLayer()
+
+Start the hyperboloidal layer inside the outer patches, which then end at null infinity.
+The onset must enclose the cube: `onset > sqrt(3)*l/2`.
+"""
 struct EmbeddedLayer <: AbstractHyperboloidalPlacement end
 
 """
     HyperboloidalLayerSpec(; onset, scri, placement=AlignedLayer())
 
-Host-side description of a stationary hyperboloidal layer. `onset` is the
-compact radius where the coefficients begin their smooth transition and
-`scri` is the compact radius of future null infinity. `placement` controls
-only the grid topology; both placements use the same compactification and
-transformed wave equation.
+A hyperboloidal layer from radius `onset` to future null infinity at radius `scri`. Pass
+it to [`solve`](@ref) as `layer`.
+
+`placement` is [`EmbeddedLayer`](@ref)`()`, which gives the smaller grid, or
+[`AlignedLayer`](@ref)`()`. It changes the grid but not the equations.
+
+```julia
+layer = HyperboloidalLayerSpec(onset=90.0, scri=120.0, placement=EmbeddedLayer())
+```
 """
 struct HyperboloidalLayerSpec{P<:AbstractHyperboloidalPlacement,T<:Real}
     onset::T
@@ -36,36 +55,34 @@ end
 """
     AbstractPotentialLayerForm
 
-What the 4-potential's twenty stored fields mean in a hyperboloidal layer.
-The Cartesian block is the same physical Minkowski potential either way, so
-the choice only changes the layer. It travels with the initial condition
-(`potential_layer_form(ic)`), because the IC's layer data depend on it.
+Supertype of the two ways to store the electromagnetic 4-potential in a hyperboloidal
+layer. Fields inside the cube are the same for both.
 
-- [`CovectorPotential`](@ref) (default): coordinate covector components in the
-  compact coordinates, Lorenz gauge for the conformal metric, connection
-  sources (`src/models/potential_layer.jl`).
-- [`InertialPotential`](@ref): inertial Cartesian components, each rescaled
-  like the scalar, `A_μ = Ω u_μ`, in physical Lorenz gauge.
+- [`CovectorPotential`](@ref): components in the coordinates of the layer
+- [`InertialPotential`](@ref): Cartesian components, each rescaled like a scalar field
+
+The initial condition carries this choice, as its `layer` keyword.
 """
 abstract type AbstractPotentialLayerForm end
 
 """
     CovectorPotential()
 
-The default 4-potential layer: `A` is a one-form for the conformal metric
-`g = Ω² g̃`, stored in compact-coordinate components with no conformal
-weight, in Lorenz gauge for `g`. See [`AbstractPotentialLayerForm`](@ref).
+Store the 4-potential in the coordinates of the layer, without rescaling, in the Lorenz
+gauge of the conformal metric ``g = \\Omega^2\\eta``.
+
+Its diagnostic is [`MaxwellDiagnosticSpec`](@ref).
 """
 struct CovectorPotential <: AbstractPotentialLayerForm end
 
 """
     InertialPotential()
 
-The alternative 4-potential layer: each inertial Cartesian component is a
-conformally coupled scalar, `A_μ = Ω u_μ`, in physical Lorenz gauge, with
-gauge damping weighted to stay regular at scri. Its diagnostics are
-`MaxwellScriDiagnosticSpec` and `LayerEnergyDiagnosticSpec`. See
-[`AbstractPotentialLayerForm`](@ref).
+Store the Cartesian components of the 4-potential, each rescaled like a scalar field,
+``A_\\mu = \\Omega\\,\\phi_\\mu``, in the physical Lorenz gauge. arXiv:2612.12985 uses this form.
+
+Its diagnostics are [`MaxwellScriDiagnosticSpec`](@ref) and
+[`LayerEnergyDiagnosticSpec`](@ref).
 """
 struct InertialPotential <: AbstractPotentialLayerForm end
 

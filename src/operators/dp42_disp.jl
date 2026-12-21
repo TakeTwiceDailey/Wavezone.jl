@@ -340,11 +340,11 @@ end # module DP42DispImpl
 """
     DP42Dispersive()
 
-Dispersion-relation-preserving variant of `DP42`: same 4th order interior /
-2nd order boundary accuracy, but uses a wider, dispersion-optimized
-interior stencil (arXiv:2607.14403's DRP block) at the cost
-of a smaller stable CFL than the plain operator. Wrap in
-`Asymmetric(DP42Dispersive())` to use.
+Variant of [`DP42`](@ref) with the same order of accuracy, 4th in the interior and 2nd at
+boundaries, and a wider stencil that is optimized to keep the speed of short waves right.
+Use it as `Asymmetric(DP42Dispersive())`.
+
+It allows smaller time steps than `DP42`.
 """
 struct DP42Dispersive <: SpatialOperatorKernel end
 

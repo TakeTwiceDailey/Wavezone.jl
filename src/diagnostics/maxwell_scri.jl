@@ -7,38 +7,16 @@
 """
     MaxwellScriDiagnosticSpec(; every=1, lmax=0)
 
-Electromagnetic radiation through future null infinity, requested from
-[`solve`](@ref) for a 4-potential problem with a hyperboloidal layer. From
-the news `𝒩_μ` of each Cartesian component, every sample records:
+Record the electromagnetic radiation at null infinity. Pass it to [`solve`](@ref) as
+`maxwell_scri_diagnostics`; the result is a [`MaxwellScriDiagnostics`](@ref).
 
-- `energy_flux = ∮ |𝒩_⊥|² dω`: the electromagnetic power, carried by the
-  spatial news transverse to the radial direction `n` alone;
-- `eta_flux = ∮ (-𝒩_t² + |𝒩|²) dω`: the η-weighted sum of the four scalar
-  fluxes. It equals `energy_flux` up to `∮ (𝒩_r - 𝒩_t)(𝒩_r + 𝒩_t) dω`,
-  which vanishes when the field is Lorenz at leading order;
-- `gauge_news = ∮ (𝒩_t + 𝒩_r)² dω`, with `𝒩_r = n·𝒩`: the square of that
-  leading-order gauge violation. On scri the rescaled gauge constraint is
-  `ĉ = -(𝒩_t + 𝒩_r)/S`.
+It needs a hyperboloidal layer with the [`InertialPotential`](@ref) form.
 
-Fluxes are positive outward and use the scalar scri quadrature;
-`radiated_energy` is the τ integral of `energy_flux`. The angular-momentum
-flux of the vector field (orbital plus spin) is not implemented.
+- `every`: time steps between samples. The start and the end are always sampled.
+- `lmax`: record the electric and magnetic modes with ``1 \\leq \\ell`` up to this value. Zero
+  records only the fluxes.
 
-With `lmax ≥ 1` every sample also records the vector-harmonic modes of the
-transverse news, `1 ≤ ℓ ≤ lmax`:
-
-- magnetic type `B_ℓm = ∮ 𝒩·conj(X_ℓm) dω`, with `X_ℓm = L Y_ℓm/√(ℓ(ℓ+1))`
-  and `L = -i x×∇` (the field of a magnetic multipole);
-- electric type `E_ℓm = ∮ 𝒩·conj(n×X_ℓm) dω` (the field of an electric
-  multipole).
-
-Both families are orthonormal and tangent to the sphere, so
-`Σ |E_ℓm|² + |B_ℓm|²` is `energy_flux` less the power above `lmax`. In the
-scattered-field formulation the modes are those of the total news, and the
-incident's own ℓ = 1 modes are recorded separately. The projections use only
-the scalar `Y_ℓm` table: `L` maps `Y_ℓm` into `Y_ℓ,m±1` and `Y_ℓm`, so each
-mode combines the scalar projections of the Cartesian components of `𝒩` and
-`𝒩×n`, with no derivative of the data.
+The flux of angular momentum is not available.
 """
 struct MaxwellScriDiagnosticSpec
     every::Int
@@ -52,10 +30,37 @@ function MaxwellScriDiagnosticSpec(; every::Integer=1, lmax::Integer=0)
 end
 
 """
-Time series returned as `WaveResult.maxwell_scri`; see [`MaxwellScriDiagnosticSpec`](@ref).
-Rows of the mode matrices correspond to `times`; columns of `electric_modes` and
-`magnetic_modes` use `(mode_l, mode_m)`, those of the incident's ℓ = 1 modes
-`m = -1, 0, 1`. Without modes (`lmax = 0`) the mode matrices have no columns.
+    MaxwellScriDiagnostics
+
+Electromagnetic radiation at null infinity, from [`MaxwellScriDiagnosticSpec`](@ref). All
+quantities follow from the news ``\\mathcal N_\\mu``, the time derivative of the radiation field
+of each Cartesian component of the potential.
+
+Time series, one entry or row per sample:
+
+- `times`
+- `energy_flux`, `radiated_energy`: the radiated power
+  ``\\oint|\\vec{\\mathcal N}_\\perp|^2\\,d\\omega`` and its time integral. Only the part of the news
+  tangent to the sphere contributes.
+- `eta_flux`: ``\\oint(|\\vec{\\mathcal N}|^2-\\mathcal N_t^2)\\,d\\omega``, which equals `energy_flux`
+  when the gauge condition holds
+- `gauge_news`: ``\\oint(\\mathcal N_t+\\mathcal N_r)^2\\,d\\omega``, the violation of the gauge
+  condition
+- `electric_modes`, `magnetic_modes`: vector spherical-harmonic modes, one column per mode;
+  `mode_l` and `mode_m` give the mode of each column.
+- `incident_electric_modes`, `incident_magnetic_modes`: modes of the incident wave in the
+  scattered-field formulation, with ``\\ell=1`` and ``m=-1,0,1``
+
+`radius` is the radius of null infinity on the grid.
+
+With ``X_{\\ell m} = -i\\,\\vec x\\times\\nabla Y_{\\ell m}/\\sqrt{\\ell(\\ell+1)}``, the modes are
+
+```math
+B_{\\ell m} = \\oint\\vec{\\mathcal N}\\cdot\\overline{X_{\\ell m}}\\,d\\omega, \\qquad
+E_{\\ell m} = \\oint\\vec{\\mathcal N}\\cdot\\overline{(n\\times X_{\\ell m})}\\,d\\omega ,
+```
+
+and ``\\sum|E_{\\ell m}|^2+|B_{\\ell m}|^2`` is the radiated power in modes up to `lmax`.
 """
 struct MaxwellScriDiagnostics
     times::Vector{Float64}

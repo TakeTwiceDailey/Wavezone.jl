@@ -61,44 +61,46 @@ end
 """
     AbstractSpatialOperator
 
-Supertype for every usable spatial discretization (what `solve()`,
-`WaveOperator`, and `DirectionalOperator` accept). A concrete leaf value is
-always `Asymmetric(kernel)` or `Centered(kernel)` wrapping a
-[`SpatialOperatorKernel`](@ref) such as `DP52()` or `DP84()` -- see those for
-the operator family itself.
+Supertype of the spatial operators that [`solve`](@ref) accepts. Create one by wrapping a
+kernel, as in `Asymmetric(DP52())`.
 """
 abstract type AbstractSpatialOperator end
+
+"""
+    CenteredOperator
+
+Supertype of the operators that use one centered stencil for both gradients and
+divergences; see [`Centered`](@ref).
+"""
 abstract type CenteredOperator   <: AbstractSpatialOperator end
+
+"""
+    AsymmetricOperator
+
+Supertype of the upwind operators, which use a backward-biased stencil for gradients and a
+forward-biased one for divergences; see [`Asymmetric`](@ref).
+"""
 abstract type AsymmetricOperator <: AbstractSpatialOperator end
 
 """
     SpatialOperatorKernel
 
-Supertype for one SBP finite-difference scheme's coefficient tables (`DP21`
-through `DP94`, one concrete singleton type per `operators/dp*.jl` file). A
-kernel is not itself an `AbstractSpatialOperator` and can't be passed to
-`solve()` directly -- wrap it in `Asymmetric(...)` or `Centered(...)` first,
-so which stencil family a given operator choice means is always explicit at
-the call site (`Asymmetric(DP52())` vs. `Centered(DP52())`).
+Supertype of the finite-difference schemes `DP21` to `DP94`, which hold the coefficients.
+Wrap a kernel in [`Asymmetric`](@ref) or [`Centered`](@ref) to use it.
 
-Required interface for a concrete kernel `k`:
-- `operator_name(k) -> String`, `stencil_width(k) -> Int`,
-  `boundary_width(k) -> Int`, `alpha_range(k) -> (αmin, αmax)`,
-  `tau_sat(k) -> Float64`, `eps_diss(k) -> Float64`
-- `offsets_table(k)`, `H_table(k)`/`Halpha_table(k)` (plain / alpha-polynomial
-  SBP norm weights), `B_table(k)` (alpha-polynomial boundary operator;
-  `Qtp+Qtm^T = B` is the SBP identity generalized to an embedded/cut boundary
-  at fractional position alpha)
-- `dissipation1d(k, Uslice, h, n, i)` (+ `int_data` overload)
-- `zero_interpolation(k, ϕ, inds, dir)` (order-dependent, not shared across
-  kernels)
+# Adding a kernel
 
-Plus, on the wrapped `Asymmetric{K}`/`Centered{K}` (never on the bare
-kernel): `grad1d`/`div1d` (+ `int_data` overloads). These are deliberately
-distinct: for `Asymmetric{K}`, `Grad` uses the "minus" (backward-biased)
-stencil while `Div` uses the "plus" (forward-biased) stencil -- this
-upwind/downwind pairing is what makes the asymmetric SBP-SAT discretization
-energy-stable.
+A new kernel `k` needs these methods:
+
+- `operator_name(k)`, `stencil_width(k)`, `boundary_width(k)`
+- `alpha_range(k)`: range of boundary offsets, as `(αmin, αmax)`
+- `tau_sat(k)`, `eps_diss(k)`: penalty and dissipation strength
+- `offsets_table(k)`, `H_table(k)`, `Halpha_table(k)`, `B_table(k)`: stencil offsets, norm
+  weights on a plain and on an embedded boundary, and boundary operator
+- `dissipation1d(k, ...)`, `zero_interpolation(k, ...)`
+
+It also needs `grad1d` and `div1d` for the wrapped operator, `Asymmetric{K}` or
+`Centered{K}`. The files `src/operators/dp*.jl` are examples.
 """
 abstract type SpatialOperatorKernel end
 
@@ -113,23 +115,24 @@ abstract type SpatialOperatorKernel end
 # Dmx/Dpx-family (asymmetric) or Dc_xx-family (centered) functions.
 
 """
-    Asymmetric(kernel::SpatialOperatorKernel)
+    Asymmetric(kernel)
 
-Wraps an SBP kernel (e.g. `DP52()`) as the upwind/downwind (`Grad`≠`Div`)
-scheme -- Wavezone's standard, energy-stable discretization. Works everywhere
-a leaf `AbstractSpatialOperator` is expected (`solve()`, `WaveOperator`,
-`DirectionalOperator`, ...).
+The upwind scheme for a [`SpatialOperatorKernel`](@ref) such as `DP52()`. This is the
+scheme to use.
+
+It takes gradients with a backward-biased stencil and divergences with the matching
+forward-biased one, and adds the dissipation that belongs to the pair.
 """
 struct Asymmetric{K<:SpatialOperatorKernel} <: AsymmetricOperator end
 Asymmetric(::K) where {K<:SpatialOperatorKernel} = Asymmetric{K}()
 
 """
-    Centered(kernel::SpatialOperatorKernel)
+    Centered(kernel)
 
-Wraps an SBP kernel as the centered-stencil scheme (`Grad`≡`Div`). Kept as
-scaffolding for a possible future centered-scheme option; reviving it means
-defining a concrete `CenteredOperator` subtype's own `grad1d`/`div1d` (see
-each `operators/dp*.jl` file's kept `Dc_xx`-family functions).
+The scheme that uses one centered stencil for both gradients and divergences.
+
+It is meant for comparisons. The test suite and the published results use
+[`Asymmetric`](@ref), which represents short waves better.
 """
 struct Centered{K<:SpatialOperatorKernel} <: CenteredOperator end
 Centered(::K) where {K<:SpatialOperatorKernel} = Centered{K}()

@@ -1,0 +1,110 @@
+/* Wavezone's theme. Loaded after the DocumenterVitepress defaults, so rules here win. */
+
+/* Fonts: JuliaMono, for code only, is served with the site. It has its own
+   family name so that the default theme's CDN copy is never loaded. */
+@font-face {
+  font-family: "Wavezone JuliaMono";
+  src: url("./fonts/JuliaMono-Regular.woff2") format("woff2");
+  font-display: swap;
+}
+
+pre, code { font-family: var(--vp-font-family-mono); }
+
+/* Colours: blue for links and buttons, the logo's green as the accent. */
+:root {
+  --vp-font-family-base: Inter, ui-sans-serif, system-ui, sans-serif;
+  --vp-font-family-mono: "Wavezone JuliaMono", ui-monospace, monospace;
+
+  --vp-c-brand: #4063d8;
+  --vp-c-brand-1: #3a5bcb;
+  --vp-c-brand-2: #4063d8;
+  --vp-c-brand-3: #4063d8;
+  --vp-c-brand-light: #4063d8;
+  --vp-c-brand-dark: #93a9f5;
+  --vp-c-brand-soft: rgba(64, 99, 216, 0.14);
+  --wavezone-accent: #389826;
+
+  --vp-button-brand-border: transparent;
+  --vp-button-brand-bg: #4063d8;
+  --vp-button-brand-hover-border: transparent;
+  --vp-button-brand-hover-bg: #3350b5;
+  --vp-custom-block-tip-border: var(--wavezone-accent);
+}
+
+:root.dark {
+  --vp-c-brand: #93a9f5;
+  --vp-c-brand-1: #93a9f5;
+  --vp-c-brand-2: #a9bbf8;
+  --vp-c-brand-3: #4063d8;
+  --vp-c-brand-soft: rgba(147, 169, 245, 0.16);
+  --wavezone-accent: #62bd50;
+
+  --vp-button-brand-border: transparent;
+  --vp-button-brand-bg: #4063d8;
+  --vp-button-brand-hover-bg: #5274e0;
+  --vp-custom-block-tip-border: var(--wavezone-accent);
+}
+
+/* The .jl of the top-bar title, as in the logo. */
+.wavezone-jl { color: #9558b2; }
+:root.dark .wavezone-jl { color: #aa79c1; }
+
+/* Home page: the README's logo, centred above a one-sentence headline. */
+.Layout .VPHome .VPHero.has-image .container {
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.Layout .VPHome .VPHero.has-image .image {
+  order: 1;
+  width: 100%;
+  min-height: 0;
+  margin: 0 0 32px;
+}
+.Layout .VPHome .VPHero.has-image .image-container {
+  display: block;
+  width: 100%;
+  max-width: 720px;
+  height: auto;
+  transform: none;
+}
+.Layout .VPHome .VPHero.has-image .image-src {
+  position: static;
+  width: 100%;
+  max-width: 100%;
+  max-height: none;
+  transform: none;
+}
+.Layout .VPHome .VPHero .image-bg { display: none; }
+.Layout .VPHome .VPHero.has-image .main {
+  order: 2;
+  width: 100%;
+  max-width: 720px;
+}
+.Layout .VPHome .VPHero.has-image .heading .text {
+  margin: 0 auto;
+  max-width: 640px;
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+@media (min-width: 640px) {
+  .Layout .VPHome .VPHero.has-image .heading .text { font-size: 28px; }
+}
+.Layout .VPHome .VPHero.has-image .actions { justify-content: center; }
+.VPFeature.link:hover { border-color: var(--wavezone-accent); }
+
+/* Inline maths sits on the text line; the default padding spreads the lines apart. */
+.vp-doc :is(p, li, td, th) mjx-container:not([display="true"]) {
+  padding: 0;
+  margin: 0 1px;
+}
+
+/* Figures have opaque white backgrounds: frame them, so they do not glare in dark mode. */
+.vp-doc img { border-radius: 8px; }
+:root.dark .vp-doc img {
+  padding: 12px;
+  background: #fff;
+  filter: brightness(0.9);
+}

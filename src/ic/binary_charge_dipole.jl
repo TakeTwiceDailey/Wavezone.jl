@@ -6,52 +6,31 @@
 # `BinaryScalarChargeIC`'s, held in `orbit`.
 
 """
-    BinaryChargeDipoleIC(; q=1, μ=0, R=100/6, ω=0.75/(100/6), φ=0,
-                           two_spheres=false, shell_interface=false, shell_interior=false,
-                           γ0=DEFAULT_GAUGE_DAMPING, inner_bc=ExactExcisionBC(),
-                           layer=InertialPotential())
+    BinaryChargeDipoleIC(; q=1, μ=0, R=100/6, ω=0.75/R, φ=0, two_spheres=false,
+                           shell_interface=false, shell_interior=false, γ0=1,
+                           inner_bc=ExactExcisionBC(), layer=InertialPotential())
 
-Exact Lorenz-gauge 4-potential of two equal charges `q` at phases `ω t + φ` and
-`ω t + φ + π` on a circle of radius `R`, each with magnetic moment `μ ẑ` in its
-own rest frame (aligned spins).
+The exact retarded field of two equal charges `q` on a circular orbit, each with a magnetic
+dipole moment `μ` along the orbital axis. It is the electromagnetic analogue of a binary of
+equal masses with aligned spins, and its leading radiation is quadrupolar.
 
-Each body contributes the retarded potential of a point source with charge and
-dipole moment tensor (Heaviside-Lorentz units, `η = diag(-1,1,1,1)`):
+In Heaviside-Lorentz units, each body with velocity ``v^i`` contributes
 
-    A^μ = q u^μ/(4πρ) + ∂_ν F^{μν},    F^{μν} = M^{μν}/(4πρ),
+```math
+\\begin{aligned}
+A^0 &= q\\,s + \\mu\\left[\\partial_y(v_x s) - \\partial_x(v_y s)\\right], \\\\
+A^1 &= q\\,v_x s + \\mu\\left[\\partial_t(v_y s) + \\partial_y s\\right], \\\\
+A^2 &= q\\,v_y s - \\mu\\left[\\partial_t(v_x s) + \\partial_x s\\right], \\qquad A^3 = 0,
+\\end{aligned}
+\\qquad s = \\frac{1}{4\\pi r\\,(1-n\\cdot v)},
+```
 
-`ρ = γ r (1 - n·v)` the retarded distance, everything at the retarded time.
-`M^{μν} = -ε^{μνρσ} u_ρ m_σ` (`ε^{0123} = 1`) is the rest-frame magnetic moment
-`M^{ij} = ε_{ijk} m_k` carried along the worldline. With `m = μ ẑ` and the
-motion in the orbital plane, Fermi-Walker transport keeps `m` constant (Thomas
-precession only turns in-plane components), and the only nonzero entries are
+at the retarded time, where ``r`` is the distance to the body and ``n`` the direction from
+it. The potential satisfies the Lorenz gauge condition exactly.
 
-    M^{12} = γμ,    M^{0i} = -γ (v × m)_i,
-
-i.e. the moving dipole carries the electric dipole `p = γ v × m`. The `γ`s
-cancel against `ρ`, so with `s = 1/(4π r (1 - n·v))`
-
-    A^0 = q s + μ [∂_y(v_x s) - ∂_x(v_y s)],
-    A^1 = q v_x s + μ [∂_t(v_y s) + ∂_y s],
-    A^2 = q v_y s - μ [∂_t(v_x s) + ∂_x s],    A^3 = 0.
-
-At rest this is `A = μ ẑ × r/(4π r³)`. `∂_μ A^μ = 0` exactly (the charge term
-by current conservation, the dipole term because `F` is antisymmetric), so the
-gauge constraint vanishes and the damping `γ0` leaves the solution exact.
-
-Like charges with aligned dipoles have no electric dipole moment overall, so
-the leading radiation is quadrupolar at `2ω`, as for an equal-mass binary's
-gravitational waves.
-
-The worldlines are prescribed, not dynamical; `two_spheres`,
-`shell_interface` and `shell_interior` select the excised geometry and its
-coupling exactly as for [`BinaryScalarChargeIC`](@ref).
-
-Exact layer data exist for the [`InertialPotential`](@ref) layer (the
-default `layer`), scri included; see `hyperboloidal_fU`. The
-[`CovectorPotential`](@ref) layer is in conformal Lorenz gauge, which this
-physical-Lorenz field violates wherever it has a radial or time component
-(the charges' Coulomb fields), so no exact state is offered there.
+`R`, `ω`, `φ`, `two_spheres`, `shell_interface` and `shell_interior` are as in
+[`BinaryScalarChargeIC`](@ref). `γ0` is the damping rate of the gauge constraint. In a
+hyperboloidal layer the solution is only available for [`InertialPotential`](@ref).
 """
 struct BinaryChargeDipoleIC{O<:BinaryScalarChargeIC,G<:AbstractGaugeSource,B<:AbstractExcisionBC,
                             F<:AbstractPotentialLayerForm} <: AbstractInitialCondition

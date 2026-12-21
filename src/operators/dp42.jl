@@ -334,13 +334,10 @@ end # module DP42Impl
 """
     DP42()
 
-Upwind SBP finite-difference operator: 4th order accurate in the interior,
-2nd order at boundaries (arXiv:2607.14403, "D_4-2"). One of
-the worse-conditioned operators in the family (see the spectral-radius
-comment above); its CFL tolerance should not be assumed similar to
-`DP52`'s despite being adjacent in boundary order. Wrap in
-`Asymmetric(DP42())` to use; see `DP42Dispersive` for the
-dispersion-preserving variant.
+Upwind SBP operator of 4th order in the interior and 2nd order at boundaries,
+``D_{4-2}`` in arXiv:2607.14403. Use it as `Asymmetric(DP42())`.
+
+[`DP52`](@ref) costs the same per step and allows larger time steps.
 """
 struct DP42 <: SpatialOperatorKernel end
 

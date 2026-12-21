@@ -1,7 +1,7 @@
 # Wavezone: a 3D scalar-wave-equation solver on a cube-in-sphere domain, built
 # on ParallelStencil.jl for CPU/GPU dispatch. High-order upwind
 # summation-by-parts finite-difference operators in space, low-storage
-# explicit Runge-Kutta schemes in time. See README.md for usage.
+# explicit Runge-Kutta schemes in time. See docs/src for usage.
 module Wavezone
 
 const ASSERTS = true

@@ -105,34 +105,14 @@ end
 """
     MaxwellDiagnosticSpec(; every=1)
 
-Electromagnetic diagnostics sampled every `every` completed steps (and at the
-start and end):
+Record the energy, flux, charge and gauge constraint of an electromagnetic field. Pass it to
+[`solve`](@ref) as `maxwell_diagnostics`; the result is a [`MaxwellDiagnostics`](@ref).
 
-- `energy`: physical time-translation charge over every block, by the
-  slice-charge SBP rule. It is `∫ (E²+B²)/2` on a Cauchy slice and
-  `-∫ ell*T^τ_τ d³X` in the hyperboloidal layer.
-- `gauge_constraint_l2`: `(∫ C² sqrt(gamma) d³X)^{1/2}` for the conformal
-  Lorenz constraint. The conformal spatial volume reduces to Euclidean
-  volume in Cauchy blocks and stays finite at scri.
-- `outer_flux`: Killing-energy flux through the last radial surface of the
-  outermost shell, positive outward. It is `∮ (E×B)·dS` on a Cauchy boundary
-  and `-∮ ell*T^i_τ dΣ_i` in layer coordinates.
-  At scri it is the manifestly nonnegative radiation flux `∮|F_τ^tangent|²dS`.
-  `radiated_energy` is its trapezoidal time integral.
-- `charge[:, ri]`: Gauss's law `∮ D^i dΣ_i` through each shell-1 and,
-  when allocated, shell-2 radial surface. `D^i=sqrt(gamma)*E^i` is conformally
-  invariant on the same slice. The shared shell seam is listed twice.
-  For an uncharged vacuum pulse it vanishes; in the 4-potential formulation
-  `∇·E = -∂_t C - γ0 C` (flat blocks; `γ0 = 0` undamped), so a nonzero charge
-  measures constraint violation *in the field strength*, which no gauge
-  choice hides.
+It works on a finite grid and with the [`CovectorPotential`](@ref) form of a hyperboloidal
+layer. For [`InertialPotential`](@ref), use [`MaxwellScriDiagnosticSpec`](@ref) and
+[`LayerEnergyDiagnosticSpec`](@ref).
 
-For a source-free, constraint-satisfying Maxwell solution with no inner
-boundary flux, `energy + radiated_energy` is conserved. Gauge/reduction
-constraint errors, damping, SATs, sources and inner boundaries can contribute
-to the numerical balance; this diagnostic is not a discrete conservation
-proof. Both aligned and embedded layers are supported. Four-potential state
-only; no scalar radiation diagnostic is used.
+- `every`: time steps between samples. The start and the end are always sampled.
 """
 struct MaxwellDiagnosticSpec
     every::Int
@@ -149,7 +129,24 @@ struct MaxwellSample
     charge::Vector{Float64}
 end
 
-"""Time series returned as `WaveResult.maxwell`; see [`MaxwellDiagnosticSpec`](@ref)."""
+"""
+    MaxwellDiagnostics
+
+Global quantities of an electromagnetic field, from [`MaxwellDiagnosticSpec`](@ref).
+
+Time series, one entry or row per sample:
+
+- `times`
+- `energy`: the field energy on the time slice, ``\\int\\frac12(E^2+B^2)\\,d^3x`` outside a layer
+- `outer_flux`, `radiated_energy`: the energy flux through the outer boundary, positive
+  outward, and its time integral. With a layer this is the radiation at null infinity.
+- `gauge_constraint_l2`: the ``L_2`` norm of the gauge constraint
+- `charge`: the electric flux ``\\oint \\vec E\\cdot d\\vec S`` through every radial grid surface of
+  the outer patches, one column per surface. It equals the enclosed charge, so in vacuum any
+  other value measures an error. `surface_radius` gives the mean radius of each surface.
+
+Without sources and excision, `energy + radiated_energy` is conserved up to numerical errors.
+"""
 struct MaxwellDiagnostics
     times::Vector{Float64}
     energy::Vector{Float64}
@@ -401,7 +398,7 @@ end
                             host_buffers=nothing, Os3=nothing, shell3_geometry=nothing,
                             Os2=nothing, shell2_geometry=nothing)
 
-Solver-facing wrapper, staged exactly as [`extract_current_slice_charge`](@ref).
+Solver-facing wrapper, staged exactly as `extract_current_slice_charge`.
 """
 function extract_current_maxwell(wop::WaveOperator,ic,Us,Os,shell1_geometry,Phi,params,t,
                                  host_buffers=nothing,Os3=nothing,shell3_geometry=nothing,

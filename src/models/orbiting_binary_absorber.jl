@@ -1,43 +1,23 @@
 """
-    OrbitingBinaryAbsorber(; alpha0, orbit_radius, core_radius,
-                            outer_radius, omega, phase=0)
+    OrbitingBinaryAbsorber(; alpha0, orbit_radius, core_radius, outer_radius,
+                             omega, phase=0)
 
-Two identical, compact volume absorbers on a circular binary orbit.  Their
-centres are
-
-```math
-z_1(t)=R(cos(Omega t+phi_0),sin(Omega t+phi_0),0),
-qquad z_2(t)=-z_1(t),
-```
-
-and the non-negative absorption coefficient is
+Two absorbing bodies on a circular orbit, modelled by a smooth coefficient ``\\alpha`` in
 
 ```math
-alpha(t,x)=alpha_0 [W(|x-z_1(t)|)+W(|x-z_2(t)|)].
+\\Box\\psi = \\alpha\\,(\\partial_t+\\Omega\\,\\partial_\\phi)\\,\\psi .
 ```
 
-`W` is one through `core_radius`, tapers to zero between `core_radius`
-and `outer_radius`, and vanishes identically outside.  Its degree-15
-smoothstep has seven zero derivatives at both ends, so the plateau/taper
-profile is `C7`.  The constructor requires disjoint supports and places the
-whole support inside the helical light cylinder.
+``\\alpha`` equals `alpha0` within `core_radius` of the centre of each body and falls smoothly
+to zero at `outer_radius`. ``\\Omega`` is `omega`, both for the orbit and for the rotation of
+the bodies, and `phase` is the initial angle of the first one.
 
-The modeled equation is
+Because the absorption acts in the rotating frame, it can amplify waves with
+``\\omega < m\\Omega``.
 
-```math
-Box psi=alpha K psi,
-K=partial_t+Omega partial_varphi,
-```
-
-where the code stores `Psi=-partial_t(psi)`.  Consequently
-
-```math
-K psi=-Psi+Omega(-y psi_x+x psi_y),
-```
-
-and `cartesian_source` adds `+alpha*Kpsi` only to the fifth first-order
-equation.  All fields are backend-precision scalars, making the immutable
-model safe to pass by value to CPU and GPU kernels.
+The bodies must not overlap, must lie inside the cube, and must move slower than light:
+`outer_radius < orbit_radius` and `omega*(orbit_radius + outer_radius) < 1`. Interaction
+diagnostics need `excise=false`.
 """
 struct OrbitingBinaryAbsorber <: AbstractWaveModel
     alpha0::Data.Number
@@ -109,9 +89,8 @@ end
 """
     absorber_centers(model, t)
 
-Return the two Cartesian centre positions as a pair of three-tuples.  The
-centres corotate with the same `omega` that defines the helical derivative.
-The tuple-only return type is allocation-free and device compatible.
+The positions of the two bodies of an [`OrbitingBinaryAbsorber`](@ref) at time `t`, as a pair
+of 3-tuples.
 """
 Base.@propagate_inbounds @inline function absorber_centers(
         model::OrbitingBinaryAbsorber,t)
@@ -127,9 +106,7 @@ end
 """
     absorber_coefficient(model, x, t)
 
-Evaluate the compact, non-negative coefficient `alpha(t,x)`.  It is exactly
-zero beyond the two `outer_radius` supports and equals `alpha0` on either
-plateau (the constructor prevents the supports from overlapping).
+The absorption coefficient ``\\alpha(t, x)`` of an [`OrbitingBinaryAbsorber`](@ref).
 """
 Base.@propagate_inbounds @inline function absorber_coefficient(
         model::OrbitingBinaryAbsorber,x,t)
@@ -150,9 +127,8 @@ end
 """
     helical_derivative(model, U, x)
 
-Evaluate `Kpsi=(partial_t+omega*partial_phi)psi` from the stored Cartesian
-first-order state, using `Psi=-partial_t(psi)` and
-`partial_phi=-y*partial_x+x*partial_y`.
+The derivative ``K\\psi = (\\partial_t+\\Omega\\,\\partial_\\phi)\\psi`` along the rotation of an
+[`OrbitingBinaryAbsorber`](@ref), computed from the state `U` at the point `x`.
 """
 Base.@propagate_inbounds @inline function helical_derivative(
         model::OrbitingBinaryAbsorber,U,x)
@@ -163,15 +139,13 @@ end
 """
     helical_dissipation_density(model, U, x, t)
 
-Return the non-negative continuum density `alpha*(Kpsi)^2` entering the
-helical balance law
+The density ``\\alpha\\,(K\\psi)^2 \\geq 0`` of the helical energy that an
+[`OrbitingBinaryAbsorber`](@ref) removes from the field; see [`helical_derivative`](@ref).
+Its integral appears in the balance
 
 ```math
-P_E-Omega P_J=-integral alpha (K psi)^2 d^3x.
+P_E-\\Omega P_J = -\\int\\alpha\\,(K\\psi)^2\\,d^3x .
 ```
-
-This pointwise helper uses no grid quadrature and is safe in diagnostics or
-device kernels.
 """
 Base.@propagate_inbounds @inline function helical_dissipation_density(
         model::OrbitingBinaryAbsorber,U,x,t)

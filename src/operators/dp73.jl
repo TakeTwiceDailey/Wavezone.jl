@@ -392,12 +392,10 @@ end # module DP73Impl
 """
     DP73()
 
-Upwind SBP finite-difference operator: 7th order accurate in the interior,
-3rd order at boundaries (arXiv:2607.14403, "D_7-3"). One of
-the better-conditioned operators in the family (see the spectral-radius
-comment above); this codebase's tuned combo pairs it with `RK184` at
-CFL<=0.8. Wrap in `Asymmetric(DP73())` to use; see `DP73Dispersive` for the
-dispersion-preserving variant.
+Upwind SBP operator of 7th order in the interior and 3rd order at boundaries,
+``D_{7-3}`` in arXiv:2607.14403. Use it as `Asymmetric(DP73())`.
+
+A good choice for production runs, for example with [`RK184`](@ref).
 """
 struct DP73 <: SpatialOperatorKernel end
 

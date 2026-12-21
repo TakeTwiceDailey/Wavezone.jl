@@ -80,15 +80,15 @@ RK105() = ThreeSStarRK(
     5,
 )
 
+# Coefficients recovered from an earlier draft file's
+# second, disconnected data block (that file's other block was a leftover
+# duplicate of RK53's coefficients), combined with the structural stage-1
+# values every 3S* scheme uses (γ1=0, γ2=1, γ3=0, δ=1, c=0).
 """
     RK173()
 
 17-stage, 3rd-order 3S* low-storage Runge-Kutta scheme.
 """
-# Coefficients recovered from an earlier draft file's
-# second, disconnected data block (that file's other block was a leftover
-# duplicate of RK53's coefficients), combined with the structural stage-1
-# values every 3S* scheme uses (γ1=0, γ2=1, γ3=0, δ=1, c=0).
 RK173() = ThreeSStarRK(
     RKCoeffs3S(
         (0.0e+0, 7.9377023961829174e-1, -8.3475116244241754e-2, -1.6706337980062214e-2, 3.6410691500331427e-1, 6.917825518154278e-1, 1.4887115004739182e+0, 4.5336125560871188e-1, -1.2705776046458739e-1, 8.3749845457747696e-1, 1.5709218393361746e-1, -5.7768207086288348e-1, -5.7340394122375393e-1, -1.205073484651447e+0, -2.8100719513641002e+0, 1.6142798657609492e-1, -2.5801264756641613e+0),

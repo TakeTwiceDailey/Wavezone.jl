@@ -19,27 +19,26 @@
 const POLY_PULSE_QUADRATURE = 24
 
 """
-    PolynomialPulseIC(; amplitude=1, center, halfwidth, order=10,
-                        frequency=0, phase=0, ell=1, m=1, envelope=:F)
+    PolynomialPulseIC(; amplitude=1, center, halfwidth, order=10, frequency=0,
+                        phase=0, ell=1, m=1, envelope=:F)
 
-A compact incoming multipole profile `f(v) = A (1 - z²)^k e^{-iω₀(v-v₀)+iφ}`,
-`z = (v - v₀)/σ`, supported on `|v - v₀| < σ` (`center = v₀`,
-`halfwidth = σ`, `order = k`, `frequency = ω₀`). Its envelope is `C^(k-1)`
-with exact derivatives of every order, and its Fourier transform is the
-closed form `∝ j_k(ωσ)/(ωσ)^k` shifted by the carrier, so the band content can
-be designed analytically.
+A compact incoming multipole wave with a polynomial envelope:
 
-Like the other `AbstractIncomingMultipoleIC` profiles it serves as initial data
-(advanced dipole, when the support fits in the cube) and as the profile of the
-scattered-field incident waves (`RegularScalarDipole`, `RegularHertzDipole`).
-A real profile (`frequency = 0`) gives a standing, non-rotating pattern: equal
-`m = ±1` content.
+```math
+f(v) = A\\,(1-z^2)^k\\,e^{-i\\omega(v-v_0)+i\\delta}, \\qquad
+z = \\frac{v-v_0}{\\sigma}, \\qquad |z|<1 .
+```
 
-`envelope = :Fprime` places the polynomial on `f'` instead, the dipole's radiation
-field: `f(v) = ∫_{v₀-σ}^{v} P`, with `P` the pulse above, rising to the constant
-`C = ∫P` after the support. `f` is then evaluated by Gauss-Legendre quadrature of
-`P`. Such a profile is not compact, so it serves only as the profile of the
-scattered-field incident waves, not as initial data.
+``v_0`` is `center`, ``\\sigma`` is `halfwidth` and ``k`` is `order`. The other parameters
+are those of [`IncomingMultipolePulseIC`](@ref).
+
+The spectrum of the envelope is known in closed form, proportional to
+``j_k(\\omega\\sigma)/(\\omega\\sigma)^k`` with the spherical Bessel function ``j_k``, so the
+frequency content can be designed in advance.
+
+`envelope=:Fprime` applies the formula to ``f'`` instead of ``f``. The profile then does not
+return to zero and cannot be used as initial data, only for incident waves in the
+scattered-field formulation.
 """
 struct PolynomialPulseIC <: AbstractIncomingMultipoleIC
     amplitude::Data.Number

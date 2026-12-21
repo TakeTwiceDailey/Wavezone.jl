@@ -4,41 +4,34 @@
 # arXiv:2612.12985's Hertz-potential dipole  with the scalar injector's envelope.
 
 """
-    IncomingPotentialDipoleInjector(profile; parity=:electric, inner_radius, outer_radius)
+    IncomingPotentialDipoleInjector(profile; parity=:electric,
+                                    inner_radius, outer_radius)
 
-Compact source that injects an incoming electric- or magnetic-parity `ℓ = 1`
-dipole through the annulus `inner_radius < r < outer_radius`, in Lorenz gauge.
-`profile` is an `IncomingMultipoleToneBurstIC` or `IncomingMultipolePulseIC`
-with `ℓ = 1`; its complex envelope `f(v)`, `v = t + r`, and its `m = ±1` are
-used, its normalization `Y_1m` is not.
+A source that creates an incoming electromagnetic dipole wave, the counterpart of
+[`IncomingMultipoleInjector`](@ref) for the 4-potential. `parity` is `:electric` or
+`:magnetic`. `profile` is an incoming multipole with `ell=1` and `m=±1`, whose envelope
+``f(v)`` is used.
 
-With the Hertz potential `h = f(t+r)/r` and `p_m = (x̂ + i m ŷ)/√2`, the incoming
-covector potentials (real parts taken) are
+With ``h = f(t+r)/r`` and ``p = (\\hat x \\pm i\\hat y)/\\sqrt2``, the incoming potentials are the
+real parts of
 
-    magnetic:  a_t = 0,          a⃗ = ∇h × p_m,
-    electric:  a_t = p_m·∇h,     a⃗ = p_m ∂_t h,
+```math
+\\begin{aligned}
+\\text{magnetic:}\\quad & a_t = 0, & \\vec a &= \\nabla h\\times p, \\\\
+\\text{electric:}\\quad & a_t = p\\cdot\\nabla h, & \\vec a &= p\\,\\partial_t h .
+\\end{aligned}
+```
 
-both exact vacuum solutions in Lorenz gauge, with `(E,B)_E = (B,-E)_M`.
+The source is a conserved current, so the gauge constraint stays zero:
 
-**The source is arXiv:2612.12985's conserved current, not the scalar commutator per
-component.** Tapering with `χ` (1 inside, 0 outside, the scalar injector's
-`C7` step) gives `F_tap = d(χa)`, and the current that makes it a solution is
-`R_ν = -∂^μ F^tap_{μν}`. In terms of the potential, with `W = ∂_t² - Δ`,
+```math
+R_\\nu = -\\left[2\\chi'\\,\\partial_r a_\\nu
+  + \\left(\\chi''+\\frac{2\\chi'}{r}\\right)a_\\nu\\right]
+  + \\partial_\\nu\\left(\\chi'\\,n\\cdot\\vec a\\right).
+```
 
-    R_ν = W(χ a_ν) + ∂_ν g,    g = ∂^μ(χ a_μ) = χ' n·a⃗,
-    W(χ a_ν) = -[2χ' ∂_r a_ν + (χ'' + 2χ'/r) a_ν]       (W a_ν = 0).
-
-The first term alone is the scalar injector applied to each component; it is
-NOT conserved, because `χa` is not Lorenz in the annulus. The `∂_ν g` term
-makes `∂^ν R_ν = 0` exactly, so with `H = 0` the evolved system `W A_ν = R_ν`
-keeps the gauge constraint `C = ∂^μ A_μ` at zero. The evolved potential then
-differs from `χa` by a pure gauge `∂_ν λ`, `W λ = -g`: the field `F` is
-exactly arXiv:2612.12985's, `F_tap`. Check the injected field against `F`, not
-against `χa` pointwise.
-
-The field outside the annulus is zero before the wave arrives, so
-`ZeroPotentialIC` is consistent initial data; `injection_time_window` is the
-same as the scalar injector's.
+The evolved potential differs from ``\\chi a_\\nu`` by a gauge transformation. To check the
+injected wave, compare the electric and magnetic fields and not the potential.
 """
 struct IncomingPotentialDipoleInjector{P<:AbstractIncomingMultipoleIC} <: AbstractWaveModel
     profile::P
@@ -168,12 +161,11 @@ function model_safety_checks(model::IncomingPotentialDipoleInjector,initial_data
 end
 
 """
-    ZeroPotentialIC(; γ0=DEFAULT_GAUGE_DAMPING, layer=CovectorPotential())
+    ZeroPotentialIC(; γ0=1, layer=CovectorPotential())
 
-Identically zero 4-potential data in Lorenz gauge (`H = 0`, damped at `γ0`):
-the seed for radiation created later by a source such as
-[`IncomingPotentialDipoleInjector`](@ref). The electromagnetic counterpart of
-`ZeroInitialData`.
+An electromagnetic 4-potential that vanishes at the start, for use with a source such as
+[`IncomingPotentialDipoleInjector`](@ref). `γ0` is the damping rate of the gauge
+constraint.
 """
 struct ZeroPotentialIC{G<:AbstractGaugeSource,F<:AbstractPotentialLayerForm} <: AbstractInitialCondition
     gauge::G

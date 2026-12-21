@@ -1,34 +1,21 @@
 """
     PotentialMagneticDipolePulseIC(; Amp=1, r0=150, width=60, shape=1,
-                                    direction=(1,2,3), outer_bc=ExactOuterBC(),
-                                    γ0=DEFAULT_GAUGE_DAMPING,
-                                    layer=CovectorPotential())
+                                     direction=(1,2,3), outer_bc=ExactOuterBC(),
+                                     γ0=1, layer=CovectorPotential())
 
-Exact outgoing magnetic dipole in homogeneous conformal Lorenz gauge.
-The profile `f` is the compact bump of [`OutgoingDipolePulseIC`](@ref),
-centered at retarded time `-r0`; `direction` gives its unit magnetic axis.
-In compact Cartesian coordinates, with `u = τ-ρ`,
+A smooth outgoing pulse of magnetic dipole radiation, an exact solution of the Maxwell
+equations:
 
-    A_τ = 0,
-    A_i = (m̂ × n)_i [f'(u)/ρ + Ω f(u)/ρ²].
+```math
+A_t = 0, \\qquad \\vec A = \\nabla\\times\\left[\\hat m\\,\\frac{f(t-r)}{r}\\right].
+```
 
-This is the coordinate pullback of `A = curl(m̂ f(t-r)/r)`. The potential
-is tangential, so its physical and conformal Lorenz divergences both vanish.
-The state includes analytic spatial derivatives and the densitized layer
-momentum, `P_μ = -(∂_τ A_μ + b ∂_ρ A_μ)/a`. Explicit endpoint formulas are
-used at scri; neither physical radius nor physical time is evaluated there.
+``\\hat m`` is the normalized `direction`. The profile ``f`` and its parameters are those of
+[`OutgoingDipolePulseIC`](@ref), including the condition `r0 > width`.
 
-`r0 > width` keeps this outgoing solution off the origin for `τ ≥ 0`.
-To start the pulse entirely inside the Cartesian block of side `l`, choose
-`r0 + width < l/2`. It then propagates without a driven volume source.
-The electric dipole IC is unchanged: its pulled-back potential would require
-a nonzero conformal gauge source, so it is not a reference for this gauge.
-
-The same data serve the [`InertialPotential`](@ref) layer unchanged. There
-`u_μ = A_μ/Ω` for the inertial components, and for this field `A_t = 0` and
-`n·A = 0`: the compact-basis Jacobian maps a tangential inertial component
-by `r/ρ = 1/Ω`, so the covector components above ARE `u_μ`, together with
-all derivative slots. Both gauges hold, since the divergences vanish.
+The solution is known in a hyperboloidal layer too, in either form of the potential,
+selected with `layer`. `γ0` is the damping rate of the gauge constraint, which vanishes for
+the exact solution.
 """
 struct PotentialMagneticDipolePulseIC{B<:AbstractOuterBC,G<:AbstractGaugeSource,F<:AbstractPotentialLayerForm} <: AbstractInitialCondition
     dipole::OutgoingDipolePulseIC

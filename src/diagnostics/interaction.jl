@@ -1,17 +1,18 @@
 """
-    InteractionDiagnosticSpec(; every=1, rotation_rate=0,
-                                normalization=1)
+    InteractionDiagnosticSpec(; every=1, rotation_rate=0, normalization=1)
 
-Optional Cartesian interaction-region diagnostics requested from
-[`solve`](@ref). `every` is the completed-timestep sampling cadence and
-`rotation_rate` is the angular velocity used to form helical work
-`P_H=P_E-rotation_rate*P_J`. `normalization` multiplies every volume power
-and time integral; use the same value in `ScriDiagnosticSpec` when closing a
-global balance.
+Record the work that the source model does on the field in the cube. Pass it to
+[`solve`](@ref) as `interaction_diagnostics`; the result is an
+[`InteractionDiagnostics`](@ref).
 
-Only compact model terms supported by `interaction_rate_density` enter these
-diagnostics. The supplied orbiting absorber and incoming-wave injector both
-opt in, as do arbitrary compositions of them with `VacuumWave`.
+It supports [`IncomingMultipoleInjector`](@ref), [`OrbitingBinaryAbsorber`](@ref) and
+their combinations, and needs `excise=false`.
+
+- `every`: time steps between samples. The start and the end are always sampled.
+- `rotation_rate`: the angular velocity ``\\Omega`` in the helical combination
+  ``P_E - \\Omega P_J`` of energy and angular momentum.
+- `normalization`: a factor for all powers and work. Use the same value in every diagnostic
+  of an energy budget.
 """
 struct InteractionDiagnosticSpec
     every::Int
@@ -29,7 +30,13 @@ function InteractionDiagnosticSpec(; every::Integer=1,
         Int(every),Float64(rotation_rate),Float64(normalization))
 end
 
-"""One SBP-volume integral over the Cartesian interaction region."""
+"""
+    InteractionSample
+
+One sample of the work done in the cube, with the fields `absorber_energy_power`,
+`absorber_angular_momentum_power`, `helical_dissipation_rate`, `injected_energy_power` and
+`injected_angular_momentum_power`. The time series is [`InteractionDiagnostics`](@ref).
+"""
 struct InteractionSample
     absorber_energy_power::Float64
     absorber_angular_momentum_power::Float64
@@ -41,16 +48,24 @@ end
 """
     InteractionDiagnostics
 
-Instantaneous and cumulative Cartesian work terms returned as
-`WaveResult.interaction` when interaction diagnostics are enabled. Absorber
-powers are work done *on the field*. Therefore their helical combination is
-negative and satisfies
+Work done on the field in the cube, from [`InteractionDiagnosticSpec`](@ref). Positive values
+add energy or angular momentum to the field.
 
-    absorber_helical_power = -helical_dissipation_rate <= 0
+Time series, one entry per sample:
 
-in the continuum. Injected powers are work done on the field by the matched
-annular source. Cumulative arrays use the same fourth-order composite time
-quadrature as the scri diagnostics.
+- `times`
+- `absorber_energy_power`, `absorber_angular_momentum_power`, `absorber_helical_power`:
+  power of the absorbing bodies. The helical combination is ``P_E - \\Omega P_J``.
+- `helical_dissipation_rate`: the integral of [`helical_dissipation_density`](@ref), never
+  negative and equal to `-absorber_helical_power` when `rotation_rate` is the angular
+  velocity of the bodies.
+- `injected_energy_power`, `injected_angular_momentum_power`, `injected_helical_power`: power
+  of the incoming-wave source.
+- `absorber_energy_work`, `absorber_angular_momentum_work`, `absorber_helical_work`,
+  `dissipated_helical_energy`, `injected_energy`, `injected_angular_momentum`,
+  `injected_helical_energy`: the time integrals of the above.
+
+Constants: `rotation_rate` and `normalization`. Angular momentum is the ``z`` component.
 """
 struct InteractionDiagnostics
     times::Vector{Float64}

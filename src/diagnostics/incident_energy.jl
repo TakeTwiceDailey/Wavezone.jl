@@ -1,27 +1,15 @@
 """
     incoming_profile_energy(profile; quadrature_order=128)
 
-Canonical energy carried inward by the exact advanced-time multipole
-`profile`.  For the rotating sectoral modes used by the scattering setup,
-`m != 0`, angular integration and integration by parts reduce the flux
-through any source-free sphere to
+The exact energy of an incoming multipole wave, for normalizing scattering experiments. For
+``m\\neq0`` it is
 
 ```math
-E_{\\rm in}=\\frac12\\int_{v_-}^{v_+}
-             |f^{(\\ell+1)}(v)|^2\\,dv.
+E_{\\rm in} = \\frac12\\int |f^{(\\ell+1)}(v)|^2\\,dv,
 ```
 
-Here `f` is the complex generating profile and `(v_-,v_+)` is its compact
-support.  The factor `1/2` converts the normalized complex spherical
-harmonic to the real evolved field.  For the supported axisymmetric
-monopole, whose spherical harmonic is real, the corresponding expression is
-`integral(real(f'(v))^2, v)`.
-
-The result is independent of the injection-annulus radii and of the
-worldtube radius.  It is therefore an evolution-independent normalization
-for comparing an injector-only run's cleared energy at future null infinity.
-`quadrature_order` is the Gauss--Legendre order on each smooth piece of the
-profile; increasing it gives a direct quadrature-convergence check.
+and for the monopole ``\\int(\\mathrm{Re}\\,f')^2\\,dv``. `quadrature_order` is the order of the
+Gauss-Legendre rule on each smooth piece of the profile.
 """
 function incoming_profile_energy(
         profile::AbstractIncomingMultipoleIC;

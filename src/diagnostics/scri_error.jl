@@ -14,10 +14,14 @@
 """
     ScriErrorDiagnosticSpec(; every=1)
 
-Request the scri-plane error against the exact solution, every `every`
-completed steps (and at the final step). Needs an embedded hyperboloidal layer
-and an IC with `supports_hyperboloidal_reference`. The exact state is
-evaluated on the host, threaded; choose `every` with its cost in mind.
+Compare the solution at null infinity with the exact one. Pass it to [`solve`](@ref) as
+`scri_error_diagnostics`; the result is a [`ScriErrorDiagnostics`](@ref).
+
+It needs the [`EmbeddedLayer`](@ref) placement and initial data with an exact solution in the
+layer.
+
+- `every`: time steps between samples. The start and the end are always sampled.
+  The exact solution can be expensive to evaluate.
 """
 struct ScriErrorDiagnosticSpec
     every::Int
@@ -31,8 +35,13 @@ end
 """
     ScriErrorDiagnostics
 
-`WaveResult.scri_error`: per sample time, the scri plane's relative L2 and
-Linf errors, and the radiated power of the evolved and of the exact plane.
+Errors at null infinity, from [`ScriErrorDiagnosticSpec`](@ref).
+
+Time series, one entry per sample:
+
+- `times`
+- `l2_error`, `linf_error`: relative errors of the evolved fields
+- `energy_flux`, `energy_flux_exact`: radiated power of the evolved and of the exact solution
 """
 struct ScriErrorDiagnostics
     times::Vector{Float64}

@@ -5,10 +5,12 @@
   </picture>
 </p>
 
-[![Tests](https://github.com/TakeTwiceDailey/Wavezone.jl/actions/workflows/tests.yml/badge.svg?branch=master)](https://github.com/TakeTwiceDailey/Wavezone.jl/actions/workflows/tests.yml)
-[![Docs](https://img.shields.io/badge/docs-dev-blue.svg)](https://taketwicedailey.github.io/Wavezone.jl/dev/)
-[![arXiv](https://img.shields.io/badge/arXiv-2607.14403-b31b1b.svg)](https://arxiv.org/abs/2607.14403)
-[![arXiv](https://img.shields.io/badge/arXiv-2612.12985-b31b1b.svg)](https://arxiv.org/abs/2612.12985)
+<p align="center">
+  <a href="https://github.com/TakeTwiceDailey/Wavezone.jl/actions/workflows/tests.yml"><img alt="Tests" src="https://github.com/TakeTwiceDailey/Wavezone.jl/actions/workflows/tests.yml/badge.svg?branch=master"></a>
+  <a href="https://taketwicedailey.github.io/Wavezone.jl/dev/"><img alt="Docs" src="https://img.shields.io/badge/docs-dev-blue.svg"></a>
+  <a href="https://arxiv.org/abs/2607.14403"><img alt="arXiv:2607.14403" src="https://img.shields.io/badge/arXiv-2607.14403-b31b1b.svg"></a>
+  <a href="https://arxiv.org/abs/2612.12985"><img alt="arXiv:2612.12985" src="https://img.shields.io/badge/arXiv-2612.12985-b31b1b.svg"></a>
+</p>
 
 # Introduction
 

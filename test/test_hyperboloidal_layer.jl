@@ -92,9 +92,9 @@ end
 
         ic = Wavezone.OutgoingDipolePulseIC(Amp=1e4,r0=150.0,width=80.0)
         @test_throws Exception Wavezone.solve(
-            Wavezone.WaveProblem(ic;l=100.0,Rout=100.0,tmax=0.1),
+            Wavezone.WaveProblem(ic;l=100.0,tmax=0.1),
             Wavezone.Asymmetric(Wavezone.DP52()),Wavezone.RK53();
-            n=16,CFL=0.1,Rout2=150.0,hyperboloidal_layer=true,
+            n=16,CFL=0.1,layer=Wavezone.HyperboloidalLayerSpec(onset=100.0,scri=150.0),
             excise=false,save=false)
         @test Wavezone.fU(ic,Wavezone.SVector{4,Float64}(12.0,0.0,0.0,0.0)) == Wavezone.Zero
         @test Wavezone.∂tfU(ic,Wavezone.SVector{4,Float64}(12.0,0.0,0.0,0.0)) == Wavezone.Zero
@@ -356,9 +356,7 @@ end
                                             φ=0.23,m=0.0,seed=:zero)
         @test Wavezone.hyperboloidal_seed_fU(
             cold,Wavezone.SVector{4,Float64}(τ,Xscri...),CI) == Wavezone.Zero
-        uniform = Wavezone.BinaryScalarChargeIC(R=100/6,ω=0.55/(100/6),
-                                               φ=0.23,m=0.0,seed=:uniform)
-        @test_throws Exception Wavezone.hyperboloidal_seed_safety_checks(uniform)
+        @test_throws Exception Wavezone.BinaryScalarChargeIC(seed=:uniform)
     end
 
     @testset "binary moving excision through scri integration" begin

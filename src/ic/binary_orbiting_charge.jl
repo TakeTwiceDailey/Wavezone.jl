@@ -13,7 +13,7 @@ using SpecialFunctions, FastGaussQuadrature
 # boxed), so the seed selector is stored as this bits-backed enum
 # internally; the constructor still accepts the friendlier seed::Symbol
 # keyword and converts it once, at construction time.
-@enum SeedMode EternalSeed UniformSeed ZeroSeed
+@enum SeedMode EternalSeed ZeroSeed
 
 """
     BinaryScalarChargeIC(; q=1, R=100/6, ω=0.75/R, φ=0, m=default_mass(), kwargs...)
@@ -29,22 +29,20 @@ integral over the past of the orbit, and only works on a finite grid.
 
 # Keywords
 
-- `two_spheres=false`: excise a sphere around each charge, instead of one smooth surface
-  with two lobes.
+- `two_spheres=false`: excise a sphere around each charge. This is the supported choice, so
+  pass `true`. The default excises one smooth surface with two lobes, which is **not
+  supported at the moment**: it is kept for later work, cannot be combined with
+  `inner_shell=true`, and is not part of the validated scheme.
 - `shell_interface=false`, `shell_interior=false`: take the data on and inside the hole in
   the cube from body-fitted shells. Use both, with `two_spheres=true` and
   `solve(...; inner_shell=true)`.
 - `absorbing_boundary=false`, `absorber_Z=1`: make the excised surfaces absorb, with
   impedance `absorber_Z`, instead of imposing the exact field. The exact field is then no
   longer the solution.
-- `seed=:eternal`: initial data. `:eternal` is the exact field, `:uniform` the field of
-  charges in uniform motion and `:zero` starts from nothing.
-- `exact_outer_bc=true`: impose the exact field at a finite outer boundary. `false` is
-  cheaper but gives a wrong solution, so use it only for trials.
+- `seed=:eternal`: initial data. `:eternal` is the exact field and `:zero` starts from
+  nothing.
 - `t_lookback=200`, `n_panels=64`, `quad_order=8`: length and quadrature of the tail
   integral for `m != 0`.
-- `normalized_level_set=false`: describe the excised region by an approximate signed
-  distance.
 """
 struct BinaryScalarChargeIC{Nq} <: AbstractInitialCondition
     q::Float64            # charge magnitude (both charges, same sign)
@@ -55,10 +53,8 @@ struct BinaryScalarChargeIC{Nq} <: AbstractInitialCondition
     t_lookback::Float64   # tail-integral look-back window (coordinate time)
     n_panels::Int         # composite-quadrature panel count over that window
     seed::SeedMode        # t=0 seeding mode; see the constructor's docstring
-    exact_outer_bc::Bool   # SAT_out target: true fU (default) vs. Zero; see constructor's docstring
     absorbing_boundary::Bool    # excision surfaces: rotating-impedance absorber vs. transparent exact fU (default)
     absorber_Z::Float64         # impedance of that absorber; 1 is the matched (perfectly absorbing) value
-    normalized_level_set::Bool  # store Φ as a signed distance (divide by |∇φ|); see normalized_level_set
     # v2: excise TWO SPHERES, one per charge, instead of the harmonic-mean
     # two-lobe surface. A spherical annulus cannot wrap a lobe -- at
     # R_out/R_orbit = 0.65 they are strongly distorted and nowhere near
@@ -90,20 +86,17 @@ supports_hyperboloidal_reference(ic::BinaryScalarChargeIC) = iszero(ic.m)
 
 function BinaryScalarChargeIC(; q=1.0, R=100/6, ω=0.75/(100/6), φ=0.0, m=default_mass(),
                                  t_lookback=200.0, n_panels=64, quad_order=8, seed=:eternal,
-                                 exact_outer_bc=true,
                                  absorbing_boundary=false, absorber_Z=1.0,
-                                 normalized_level_set=false,
                                  two_spheres=false, shell_interface=false,
                                  shell_interior=false)
-    @smart_assert seed in (:eternal, :uniform, :zero) "seed must be :eternal, :uniform, or :zero (got $seed)"
-    seedmode = seed === :eternal ? EternalSeed : seed === :uniform ? UniformSeed : ZeroSeed
+    @smart_assert seed in (:eternal, :zero) "seed must be :eternal or :zero (got $seed)"
+    seedmode = seed === :eternal ? EternalSeed : ZeroSeed
     nodes, weights = FastGaussQuadrature.gausslegendre(quad_order)
     gl_nodes   = SVector{quad_order,Float64}(nodes)
     gl_weights = SVector{quad_order,Float64}(weights)
     return BinaryScalarChargeIC{quad_order}(Float64(q), Float64(R), Float64(ω), Float64(φ), Float64(m),
-                                             Float64(t_lookback), Int(n_panels), seedmode, Bool(exact_outer_bc),
+                                             Float64(t_lookback), Int(n_panels), seedmode,
                                              Bool(absorbing_boundary), Float64(absorber_Z),
-                                             Bool(normalized_level_set),
                                              Bool(two_spheres), Bool(shell_interface),
                                              Bool(shell_interior),
                                              gl_nodes, gl_weights)
@@ -115,13 +108,6 @@ end
 # analytically known.
 @inline interior_fill(ic::BinaryScalarChargeIC) =
     ic.shell_interior ? ShellInterior() : ExactInterior()
-
-# The two-lobe level set is a constant-potential surface, not a distance
-# function (|∇φ| ≈ 1.5 near the surface), so the excision machinery's
-# cells-to-the-surface reading of Φ does not hold for it unnormalized.
-# Kept as a switch rather than forced on, so the two can be compared
-# directly on the same problem.
-@inline normalized_level_set(ic::BinaryScalarChargeIC) = ic.normalized_level_set
 
 # The sharp binary absorber: the two excision surfaces
 # corotate with the binary, so the helical generator in the boundary
@@ -152,15 +138,6 @@ end
 # the default so no existing binary result moves.
 @inline excision_geometry(ic::BinaryScalarChargeIC) =
     ic.two_spheres ? TwoSpheres() : HarmonicMeanLobes()
-
-"""
-    outer_bc_fU(ic::BinaryScalarChargeIC, xμ)
-
-`SAT_out`'s boundary target: the true retarded-time solution `fU(ic, xμ)`
-when `ic.exact_outer_bc` (the default), or `Zero` when it's been switched
-off as a cheap stand-in -- see the constructor's `exact_outer_bc` docstring.
-"""
-@inline outer_bc_fU(ic::BinaryScalarChargeIC, xμ) = ic.exact_outer_bc ? fU(ic, xμ) : Zero
 
 # --- Per-charge kinematics ---------------------------------------------------
 # `which` selects the phase offset: 0.0 for charge 1, 1.0 for charge 2 (φ+π).
@@ -574,93 +551,6 @@ Base.@propagate_inbounds @inline function hyperboloidal_seed_fU(
     return hyperboloidal_fU(ic,x_tau,coeff)
 end
 
-function hyperboloidal_seed_safety_checks(ic::BinaryScalarChargeIC)
-    @smart_assert ic.seed !== UniformSeed "BinaryScalarChargeIC(seed=:uniform) has no compact hyperboloidal seed implementation; use seed=:eternal or seed=:zero"
-    return nothing
-end
-
-# --- Non-eternal seed field (ic.seed != EternalSeed): uniform-motion stand-in --
-# Diagnostic tool, not a physical alternative: when seed=:uniform, solve()'s
-# t=0 seeding (only) calls seed_fU instead of fU, starting active grid points
-# from the field of two charges that have always moved in a straight line at
-# the true orbit's t=0 position/velocity -- deliberately not a solution of
-# anything except momentarily at t=0. The excision boundaries keep injecting
-# the true orbiting solution regardless, so a genuine causal correction front
-# should propagate outward from each excision surface as the true solution
-# washes into the (initially wrong) far field -- this lets a real
-# moving-boundary/SAT error be distinguished from ordinary background
-# dispersion error, which the eternal-orbit IC (exact everywhere from t=0)
-# can't isolate.
-#
-# Retarded time has a closed form for uniform motion, unlike the true
-# circular orbit. With R(t')=R0+v*t' extrapolated for all t', solving
-# t-t'=|x-R(t')| for τ=t-t' reduces to the quadratic
-# (1-v²)τ² - 2(d·v)τ - d² = 0, where d = x-R0-v*t is the field point's offset
-# from where the charge would be (under linear extrapolation) at time t. The
-# causal (τ≥0) root is the "+" branch.
-@inline function retarded_time_seed(ic::BinaryScalarChargeIC, t, x, y, z, which)
-    R0x, R0y, R0z = charge_position(ic, 0.0, which)
-    vx, vy, vz = charge_velocity(ic, 0.0, which)
-    dx, dy, dz = x - R0x - vx*t, y - R0y - vy*t, z - R0z - vz*t
-    d2 = dx^2 + dy^2 + dz^2
-    dv = dx*vx + dy*vy + dz*vz
-    v2 = vx^2 + vy^2 + vz^2
-    τ = (dv + sqrt(dv^2 + (1-v2)*d2)) / (1-v2)
-    return t - τ
-end
-
-@inline function ψ_LW_seed(ic::BinaryScalarChargeIC, t, x, y, z, which)
-    tret = retarded_time_seed(ic, t, x, y, z, which)
-    R0x, R0y, R0z = charge_position(ic, 0.0, which)
-    vx, vy, vz = charge_velocity(ic, 0.0, which)   # constant under linear motion
-    Rx, Ry, Rz = R0x + vx*tret, R0y + vy*tret, R0z + vz*tret
-    rx, ry, rz = x - Rx, y - Ry, z - Rz
-    r = sqrt(rx^2 + ry^2 + rz^2)
-    rdotv = (rx*vx + ry*vy + rz*vz)/r
-    return ic.q/((1 - rdotv)*r)
-end
-
-# Same structure as ψ_tail, over the linear (not circular) past trajectory.
-@inline function ψ_tail_seed(ic::BinaryScalarChargeIC, t, x, y, z, which)
-    ic.m == 0 && return zero(t)
-
-    tret    = retarded_time_seed(ic, t, x, y, z, which)
-    R0x, R0y, R0z = charge_position(ic, 0.0, which)
-    vx, vy, vz = charge_velocity(ic, 0.0, which)
-    Δ       = ic.t_lookback/ic.n_panels
-    t_start = tret - ic.t_lookback
-
-    acc = zero(tret)
-    for p in 1:ic.n_panels
-        panel_mid = t_start + (p - 0.5)*Δ
-        for k in 1:length(ic.gl_nodes)
-            tp = panel_mid + (Δ/2)*ic.gl_nodes[k]
-            Rx, Ry, Rz = R0x + vx*tp, R0y + vy*tp, R0z + vz*tp
-            r2 = (x-Rx)^2 + (y-Ry)^2 + (z-Rz)^2
-            Δt = t - tp
-            w2 = max(Δt^2 - r2, zero(Δt))
-            w  = sqrt(w2)
-            acc += ic.gl_weights[k]*besselj1_ratio(ic.m*w)
-        end
-    end
-
-    return -ic.q*ic.m^2*(Δ/2)*acc
-end
-
-@inline function ψ_total_seed(ic::BinaryScalarChargeIC, t, x, y, z)
-    ψ_LW_seed(ic,t,x,y,z,0.0) + ψ_tail_seed(ic,t,x,y,z,0.0) +
-    ψ_LW_seed(ic,t,x,y,z,1.0) + ψ_tail_seed(ic,t,x,y,z,1.0)
-end
-
-@inline function fU_seed(ic::BinaryScalarChargeIC, xμ)
-    t,x,y,z = xμ[1], xμ[2], xμ[3], xμ[4]
-    f(v) = ψ_total_seed(ic, v[1], v[2], v[3], v[4])
-    v0 = SVector(t,x,y,z)
-    ψ = f(v0)
-    g = ForwardDiff.gradient(f, v0)   # (ψt, ψx, ψy, ψz)
-    return StateVector(ψ, g[2], g[3], g[4], -g[1])
-end
-
 # The generic seed_fU(ic,xμ)=fU(ic,xμ) default (solve.jl) covers every other
 # IC; this override is what makes ic.seed actually take effect for
 # BinaryScalarChargeIC's own t=0 seeding. Only ever called from solve()'s
@@ -668,7 +558,6 @@ end
 # plain enum branch costs nothing to worry about on GPU.
 @inline function seed_fU(ic::BinaryScalarChargeIC, xμ)
     ic.seed === EternalSeed && return fU(ic, xμ)
-    ic.seed === UniformSeed && return fU_seed(ic, xμ)
     return Zero
 end
 
@@ -689,7 +578,7 @@ excision surface, positive outside it -- matches the calling convention of
 the generic single-sphere `φ_of` in `src/domain/cubed_sphere.jl`.
 """
 # The two-lobe surface as a literal scalar function, generic in the element
-# type so ∇φ_of can differentiate this exact definition (see `level_set`,
+# type (see `level_set`,
 # src/domain/cubed_sphere.jl). The harmonic mean of the two source distances
 # is what gives a single connected surface once the lobes overlap, which is
 # the property a merger needs and which two explicit spheres cannot provide.
@@ -811,16 +700,14 @@ function excision_safety_checks(ic::BinaryScalarChargeIC, params, op)
         # timelike, i.e. inside |Ω|ρ < 1, and the farthest point of either
         # excision lobe from the rotation axis is R + x_out. Outside that the
         # boundary condition stops being dissipative and the run is not
-        # merely inaccurate, it is unstable -- the same constraint the volume
-        # absorber already carries.
+        # merely inaccurate, it is unstable.
         @smart_assert abs(ic.ω)*(R + x_out) < 1
 
         # Z = 0 is admitted deliberately: it sends `Um -> Up`, hence
         # `s·∇ψ = (Um-Up)/√2 = 0` -- a perfectly REFLECTING surface that
         # transfers no energy at all. That is the matched control for a
-        # superradiance measurement, and it is the sharp-surface analogue of
-        # the volume model's `α₀ = 0`: same geometry, same cut cells, same
-        # mortar, one boundary coefficient changed and the bulk equation
+        # superradiance measurement: same geometry, same cut cells, same
+        # interface, one boundary coefficient changed and the bulk equation
         # untouched. Negative Z would be a source rather than a sink.
         @smart_assert ic.absorber_Z >= 0 "absorber_Z must be non-negative (0 is the reflecting control, 1 the matched absorber)"
     end

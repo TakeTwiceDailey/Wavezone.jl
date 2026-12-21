@@ -1,4 +1,4 @@
-# Wavezone simulation defaults, read fresh on every solve()/run_simulation()
+# Wavezone simulation defaults, read fresh on every solve()
 # call -- edit this file and re-run, no Julia restart or recompilation
 # needed. Any of these can still be overridden per-call with an explicit
 # keyword argument, which always takes precedence over this file.

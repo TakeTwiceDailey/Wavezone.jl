@@ -7,32 +7,36 @@
 # carries the incident wave as data. The incident wave is never discretized.
 
 """
-    BinaryScatteringIC(incident; R=21, ω=0.5/21, φ=0, spin=0,
-                       Z=1, κ=nothing, θ=π, κg=0, γ0=0, layer=InertialPotential())
+    BinaryScatteringIC(incident; R=21, ω=0.5/21, φ=0, spin=0, kwargs...)
 
-A scattering problem for the binary of the convergence tests: two excised
-bodies on a circle of radius `R` at phases `ω t + φ` and `ω t + φ + π`, each
-wrapped by a body-fitted shell whose inner surface is an absorbing condition
-for the TOTAL field `ψ_s + ψ_inc`. The evolved field is the scattered part
-`ψ_s`, with zero initial data.
+A wave scattering off two absorbing bodies on a circular orbit.
 
-`incident` selects the field:
-- `RegularScalarDipole` evolves the scalar wave. The bodies carry
-  `AbsorbingExcisionBC(Z, Ω = spin, incident)`: `Z = 1` absorbs totally,
-  `Z = 0` is the reflecting (Dirichlet) control.
-- `RegularHertzDipole` evolves the 4-potential in Lorenz gauge (damped at
-  `γ0`). The bodies carry `RotatingMaxwellBC(κ, θ, κg, Ω = spin, incident)`:
-  `κ = 0` absorbs totally, `κ = 1, θ = π` is the conducting control. `κ`
-  defaults to `(1-Z)/(1+Z)`.
+The bodies sit opposite each other on a circle of radius `R` and move with angular velocity
+`ω`, starting from the phase `φ`. Each has a body-fitted shell, whose inner surface absorbs or
+reflects the total field. `spin` is the angular velocity of each body about its own centre:
+`0` for bodies that do not rotate, `ω` for corotating ones. Runs need
+`solve(...; inner_shell=true)` with `R3_in` and `R3_out`.
 
-`spin` is the bodies' rotation about their own centers: `0` for the
-translating production bodies, `ω` for the corotating comparison.
+`incident` is a known solution that enters from outside, and selects the field:
 
-`formulation = :total` is the reference for the scattered-field formulation,
-for an incident pulse short enough to fit in the Cartesian block at `t = 0`:
-the evolved field is then the TOTAL field, seeded with the incident wave, and
-the bodies carry the homogeneous condition. The two formulations solve the
-same problem, so `ψ_total = ψ_inc + ψ_s` up to discretization error.
+- [`RegularScalarDipole`](@ref): a scalar wave
+- [`RegularHertzDipole`](@ref): an electromagnetic wave, evolved as a 4-potential in Lorenz
+  gauge
+
+It must reach the bodies only after `t = 0`; the solver checks this.
+
+# Keywords
+
+- `Z=1`: impedance of the surfaces. `1` absorbs, `0` reflects a scalar wave completely.
+- `κ=(1-Z)/(1+Z)`, `θ=π`, `κg=0`: coefficients of the electromagnetic boundary condition.
+  `κ=0` absorbs, and `κ=1` with `θ=π` is a perfect conductor.
+- `γ0=0`: damping rate of the electromagnetic gauge constraint.
+- `layer=InertialPotential()`: how a hyperboloidal layer stores the 4-potential,
+  [`InertialPotential`](@ref) or [`CovectorPotential`](@ref).
+- `formulation=:scattered`: what is evolved. `:scattered` evolves only the difference from the
+  incident wave, which starts from zero. `:total` puts the incident wave on the grid as
+  initial data and evolves the whole field. Both solve the same problem, so `:total` is a check
+  of `:scattered`. It works only for a pulse that fits in the cube at `t = 0`.
 """
 struct BinaryScatteringIC{I<:AbstractIncidentWave,O<:BinaryScalarChargeIC,B<:AbstractExcisionBC,
                           G,F,TOTAL} <: AbstractInitialCondition
@@ -92,7 +96,6 @@ scattered field to form the total field.
 @inline crossing_velocity(ic::BinaryScatteringIC,xcross,t,params,cart) =
     crossing_velocity(ic.orbit,xcross,t,params,cart)
 @inline excision_geometry(ic::BinaryScatteringIC) = excision_geometry(ic.orbit)
-@inline normalized_level_set(ic::BinaryScatteringIC) = normalized_level_set(ic.orbit)
 # Constants, as for `BinaryAbsorberPotentialIC`: no branch may reach `fU`,
 # which this IC does not have.
 @inline interior_fill(::BinaryScatteringIC) = ShellInterior()

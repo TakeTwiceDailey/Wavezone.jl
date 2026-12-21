@@ -147,9 +147,8 @@ const SVB = WB.SVector
         ic = WB.BinaryChargeDipoleIC(q=1.0, μ=2.0, two_spheres=true, shell_interface=true,
                                      shell_interior=true, γ0=0.0)
         r = WB.solve(WB.WaveProblem(ic; l=100.0, tmax=1.0, Rout=150.0), WB.Asymmetric(WB.DP52()), WB.RK53();
-                     n=n, CFL=0.3, excise=true, outer_layers=false, save=false,
-                     inner_shell=true, R3_in=R3i, R3_out=R3o, nr3=10, na3=9, max_cfl_penalty=99.0,
-                     shell_glue=:overlap)
+                     n=n, CFL=0.3, excise=true, save=false,
+                     inner_shell=true, R3_in=R3i, R3_out=R3o, nr3=10, na3=9, max_cfl_penalty=99.0)
         @test isfinite(r.cartesian_L2_error) && 0 < r.cartesian_L2_error < 1e-2
         @test isfinite(r.shell3_L2_error) && 0 < r.shell3_L2_error < 1e-1
     end

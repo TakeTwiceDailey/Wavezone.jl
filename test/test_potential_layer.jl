@@ -20,7 +20,8 @@ end
 
 function _exact_embedded(ic,n; S=Wavezone.ScalarState, tau=0.0)
     p = _layer_params(n)
-    Us,Os,geom,Φ,Os2,geom2,Os3,geom3,Ubar = Wavezone.CPU_allocations(Wavezone.RK53(),p; S=S)
+    regs = Wavezone.CPU_allocations(Wavezone.RK53(),p; S=S)
+    Us,Os,geom,Φ = regs
     for xi in 1:n, yi in 1:n, zi in 1:n
         x,y,z = Wavezone.coord((xi,yi,zi),p.h,p.l)
         Us[1][xi,yi,zi] = Wavezone.fU(ic,Wavezone.SVector{4,Float64}(tau,x,y,z))
@@ -38,7 +39,7 @@ function _exact_embedded(ic,n; S=Wavezone.ScalarState, tau=0.0)
         geom.Normal[inds...] = Wavezone.SVector{3,Float64}(x/rho,y/rho,z/rho)
         Os[1][inds...] = Wavezone.hyperboloidal_fU(ic,xmu,C)
     end
-    return p,Us,Os,geom,Φ,Os2,geom2,Os3,geom3,Ubar
+    return p,Us,Os,geom,Φ,Wavezone.shell_bundle(regs)
 end
 
 _scale_t(U,c) = Wavezone.StateVector(map(f -> Wavezone.FourVector(c*f[1],f[2],f[3],f[4]),Tuple(U))...)
@@ -132,8 +133,8 @@ _scale_t(U,c) = Wavezone.StateVector(map(f -> Wavezone.FourVector(c*f[1],f[2],f[
         for γ0 in (0.0, 1.0)
             icp = W.PotentialDipolePulseIC(layer=W.InertialPotential(),Amp=1.0e4,r0=105.0,width=35.0,
                                            direction=(1.0,-2.0,0.5),shape=4.0,γ0=γ0)
-            p,Us,Os,geom,Φ,Os2,geom2,Os3,geom3,Ubar = _exact_embedded(icp,n; S=W.PotentialState)
-            W.total_rhs_update!(W.WaveOperator(op),icp,Us,Os,geom,Φ,p,0.0,Os2,geom2,Os3,geom3,Ubar)
+            p,Us,Os,geom,Φ,shells = _exact_embedded(icp,n; S=W.PotentialState)
+            W.total_rhs_update!(W.WaveOperator(op),W.VacuumWave(),icp,Us,shells,Φ,p,0.0)
             Hf = Os[end]
             @test all(U -> all(f -> all(isfinite,f),Tuple(U)),Hf)
             res2 = 0.0; ex2 = 0.0
@@ -149,8 +150,8 @@ _scale_t(U,c) = Wavezone.StateVector(map(f -> Wavezone.FourVector(c*f[1],f[2],f[
             if iszero(γ0)
                 # Undamped, the A_t component IS the scalar dipole: its rate
                 # must equal the scalar layer's, point for point.
-                ps,Uss,Oss,gs,Φs,Os2s,g2s,Os3s,g3s,Ubs = _exact_embedded(icsc,n)
-                W.total_rhs_update!(W.WaveOperator(op),icsc,Uss,Oss,gs,Φs,ps,0.0,Os2s,g2s,Os3s,g3s,Ubs)
+                ps,Uss,Oss,gs,Φs,shs = _exact_embedded(icsc,n)
+                W.total_rhs_update!(W.WaveOperator(op),W.VacuumWave(),icsc,Uss,shs,Φs,ps,0.0)
                 d = maximum(inds -> maximum(f -> abs(Hf[inds][f][1]-Oss[end][inds][f]),1:5),CartesianIndices(Hf))
                 sc = maximum(inds -> maximum(f -> abs(Oss[end][inds][f]),1:5),CartesianIndices(Hf))
                 @test d < 1e-12*sc
@@ -166,10 +167,10 @@ _scale_t(U,c) = Wavezone.StateVector(map(f -> Wavezone.FourVector(c*f[1],f[2],f[
         rates = map((0.0,γ0)) do g
             icg = W.PotentialDipolePulseIC(layer=W.InertialPotential(),Amp=1.0e4,r0=105.0,width=35.0,
                                            direction=(1.0,-2.0,0.5),shape=4.0,γ0=g)
-            p,Us,Os,geom,Φ,Os2,geom2,Os3,geom3,Ubar = _exact_embedded(icg,n; S=W.PotentialState)
+            p,Us,Os,geom,Φ,shells = _exact_embedded(icg,n; S=W.PotentialState)
             for i in eachindex(Os[1]); Os[1][i] = _scale_t(Os[1][i],1.3); end
             for i in eachindex(Us[1]); Us[1][i] = _scale_t(Us[1][i],1.3); end
-            W.total_rhs_update!(W.WaveOperator(op),icg,Us,Os,geom,Φ,p,0.0,Os2,geom2,Os3,geom3,Ubar)
+            W.total_rhs_update!(W.WaveOperator(op),W.VacuumWave(),icg,Us,shells,Φ,p,0.0)
             (copy(Os[end]),copy(Os[1]),geom)
         end
         (H0,O,geom),(H1,_,_) = rates

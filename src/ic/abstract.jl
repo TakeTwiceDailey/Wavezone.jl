@@ -36,7 +36,7 @@ state_type(::AbstractInitialCondition) = ScalarState
 
 # Exact evolution data are optional. Initial-data-only problems default to
 # false and need implement only seed_fU/hyperboloidal_seed_fU. Analytic
-# manufactured solutions opt in so solve() evaluates its legacy error norms.
+# manufactured solutions opt in so solve() evaluates its error norms.
 has_reference_solution(::AbstractInitialCondition) = false
 
 # These capabilities are intentionally separate from the model-aware error
@@ -72,7 +72,6 @@ supports_hyperboloidal_reference(::AbstractInitialCondition) = false
 # error diagnostic. ICs with a deliberately different seed (for example a
 # cold start) can override this without changing the layer equations.
 hyperboloidal_seed_fU(ic,x_tau,coeff) = hyperboloidal_fU(ic,x_tau,coeff)
-hyperboloidal_seed_safety_checks(::AbstractInitialCondition) = nothing
 
 # Host-side validation of initial-data geometry after Params has fixed the
 # actual cube size and spacing but before any arrays are allocated or seeded.
@@ -114,8 +113,7 @@ reproduced the exact-interior ladder to 3-4% at every resolution). The shell
 exists to supply that interpolant from a body-fitted grid.
 
 ⚠ Unlike the two SURFACE transfers it does NOT enter the energy estimate -- it
-is an injection, not a penalty -- so the mortar's global construction is not
-needed here and must not be assumed to be.
+is an injection, not a penalty.
 
 Requires `inner_shell = true` and a shell thick enough to contain the whole
 fill band; both are asserted in `inner_shell_safety_checks`.
@@ -304,8 +302,8 @@ end
 
 The excision surface is a two-sided SBP-SAT INTERFACE with the body-fitted
 inner shell, not a physical boundary: the incoming characteristic is taken from
-the shell's own solution, transferred across by the non-conforming mortar
-(src/domain/mortar.jl), instead of from analytic data or an impedance model.
+the shell's own solution, interpolated at the crossing
+(src/domain/overlap.jl), instead of from analytic data or an impedance model.
 
 Carries no parameters -- the donor state arrives through `excision_incoming`'s
 donor argument, not on the type, so this cannot multiply launch-site

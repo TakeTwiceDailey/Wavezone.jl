@@ -115,18 +115,3 @@ ParallelStencil.@reset_parallel_stencil()
 else
     @init_parallel_stencil(Threads, PRECISION, 3, inbounds=INBOUNDS)
 end
-
-"""
-    to_device(A)
-
-Move a host array to the compute backend, or return it unchanged on CPU.
-
-`Data.Array` cannot serve here: it is typed to `PRECISION`, and the setup-time
-tables this exists for (the mortar's gather anchors) are `Int32`. Host-side setup
-data only -- never call this per step.
-"""
-@static if USE_GPU
-    to_device(A::AbstractArray) = CuArray(A)
-else
-    to_device(A::AbstractArray) = A
-end

@@ -95,8 +95,7 @@ end
         Us,Os,geom,Φ = W.CPU_allocations(W.RK53(),params)
         for i in CartesianIndices(Φ)
             xs = W.ThreeVector(W.coord(Tuple(i),params.h,params.l))
-            g = W.normalized_level_set(ic) ? max(W.level_set_grad_mag(ic,xs,0.0,params),1/8) : 1.0
-            Φ[i] = W.φ_of(ic,xs,0.0,params)/(g*params.h)
+            Φ[i] = W.φ_of(ic,xs,0.0,params)/params.h
         end
         U = Us[1]; fill_cube!(U,ic,params)
         nslow = count(φ -> 0 < φ <= W.max_boundary_width(op)+1, Φ)

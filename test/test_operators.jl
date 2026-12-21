@@ -178,10 +178,8 @@ end
 # ---------------------------------------------------------------------------
 # The interface degrees are DERIVED from the boundary closure order.
 #
-# This is the gate for the patch-local glue.
-# Nothing here is calibrated: `p` comes from the operator, every other degree
-# follows, and the one empirical fact needed -- that the shell's own SBP norm
-# integrates its glue products exactly -- is CHECKED rather than assumed.
+# Nothing here is calibrated: `p` comes from the operator and the degree of the
+# shell fill follows. The accuracy of the SBP norm as a quadrature is checked too.
 # ---------------------------------------------------------------------------
 @testset "interface degrees follow the boundary closure order" begin
 
@@ -200,42 +198,31 @@ end
             from_name = parse(Int, split(split(name,'_')[2], '-')[2])
             @test Wavezone.boundary_order(op) == from_name
             @test Wavezone.boundary_order(op) == Wavezone.boundary_width(op) ÷ 2
-            @test Wavezone.glue_degree(op) == Wavezone.boundary_order(op) - 1
             @test Wavezone.fill_degree(op) == Wavezone.boundary_order(op)
         end
     end
 
-    @testset "the ring's SBP norm integrates its glue products EXACTLY" begin
-        # THE GATE. K&W's accuracy condition is about Gram entries, which are
-        # PRODUCTS of basis functions -- degree 2d. With the metric absorbed
-        # into the basis the ring's rule sees plain polynomials, so the question
-        # is whether a diagonal SBP norm reaches degree 2d = 2p-2. Hicken &
-        # Zingg give 2p-1, i.e. one to spare, for every p.
-        #
-        # If this fails, the matched glue is NOT supported by the tables and the
-        # ring would have to be moment-fitted after all -- which is the entire
-        # cost the patch scheme exists to avoid. It is therefore a design gate,
-        # not a regression check.
+    @testset "the SBP norm is a quadrature of degree 2p-1" begin
+        # Hicken & Zingg: the diagonal norm of a degree-p SBP operator integrates
+        # polynomials through degree 2p-1 exactly. The error norms and the
+        # surface integrals of the diagnostics rest on this.
         for k in kernels
             op = Wavezone.Asymmetric(k)
-            p, d = Wavezone.boundary_order(op), Wavezone.glue_degree(op)
+            p = Wavezone.boundary_order(op)
             b, H = Wavezone.boundary_width(op), Wavezone.H_table(op)
             for na3 in (2b+1, 2b+5, 31)
                 x = [float(i-1) for i in 1:na3]
                 w = [H[Wavezone.stencil_id(i, na3, b)] for i in 1:na3]
                 L = float(na3-1)
-                # exact through 2p-1 ...
                 for m in 0:(2p-1)
                     @test isapprox(sum(w .* x.^m), L^(m+1)/(m+1); rtol=1e-11)
                 end
-                # ... and the glue only ever asks for 2d = 2p-2, one less.
-                @test 2d <= 2p-1
             end
         end
     end
 
     @testset "the degree ladder is not vacuous" begin
-        # A rule exact at EVERY degree would make the gate above meaningless.
+        # A rule exact at EVERY degree would make the test above meaningless.
         # DP52's norm must fail at 2p = 4, one past its guarantee.
         op = Wavezone.Asymmetric(Wavezone.DP52()); b = Wavezone.boundary_width(op); H = Wavezone.H_table(op)
         na3 = 21

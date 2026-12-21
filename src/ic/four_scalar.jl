@@ -90,7 +90,3 @@ supports_hyperboloidal_reference(ic::FourScalarIC) =
 @inline hyperboloidal_seed_fU(ic::FourScalarIC,x_tau,coeff) =
     pack_potential(hyperboloidal_seed_fU(ic.a,x_tau,coeff),hyperboloidal_seed_fU(ic.b,x_tau,coeff),
                    hyperboloidal_seed_fU(ic.c,x_tau,coeff),hyperboloidal_seed_fU(ic.d,x_tau,coeff))
-function hyperboloidal_seed_safety_checks(ic::FourScalarIC)
-    foreach(hyperboloidal_seed_safety_checks,(ic.a,ic.b,ic.c,ic.d))
-    return nothing
-end

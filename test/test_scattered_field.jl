@@ -17,6 +17,8 @@
 #      it does not.
 #   4. The scattering IC's traits, and the initial-data check that the
 #      incident is not yet on the bodies.
+#   5. A full run: the total field evolved from initial data
+#      (`formulation = :total`) equals the incident plus the scattered field.
 
 using Test, Wavezone, LinearAlgebra, Random
 using Wavezone: SVector          # StaticArrays is not a test dependency
@@ -290,6 +292,42 @@ flatstate(U) = collect(Float64, Iterators.flatten((U.ψ, U.ψx, U.ψy, U.ψz, U.
         # CONTROL: a profile already on the bodies at t = 0.
         near = WS.BinaryScatteringIC(WS.RegularScalarDipole(WS.IncomingMultipolePulseIC(center=25.0, width=10.0, frequency=0.03)))
         @test WS.incident_on_bodies(near, params, 0.0) > 0
+        @test WS.evolves_total_field(WS.BinaryScatteringIC(incs[1]; formulation=:total))
+        @test !WS.evolves_total_field(icS)
+        @test_throws Exception WS.BinaryScatteringIC(incs[1]; formulation=:incident)
+    end
+
+    @testset "total and scattered formulations solve the same problem" begin
+        # A pulse that fits in the cube outside the bodies at t = 0 and reaches
+        # them during the run, evolved both ways. Only the total-field run
+        # carries the pulse on the grid, so the pulse must be resolved: the cube
+        # is wide enough for one that spans 28 grid cells.
+        L = 150.0; n = 91; h = L/(n-1); Rb = 21.0; Ωb = 0.5/21
+        op = WS.Asymmetric(WS.DP52()); bw = WS.boundary_width(op)
+        R3i = 8.8; R3o = R3i + (WS.cube_read_depth(op) + 4.1)*h
+        nr3 = max(2bw + 1, ceil(Int, (R3o - R3i)/h) + 1); na3 = max(2bw + 1, 2 + round(Int, 10/h))
+        lo, hi = Rb + R3i + 1.0, 0.97*L/2
+        inc = WS.RegularScalarDipole(WS.PolynomialPulseIC(center=(lo+hi)/2, halfwidth=(hi-lo)/2, order=6, frequency=0.0, m=1))
+        layer = WS.HyperboloidalLayerSpec(onset=1.2L, scri=1.5L, placement=WS.EmbeddedLayer())
+        run(form) = WS.solve(WS.WaveProblem(WS.BinaryScatteringIC(inc; R=Rb, ω=Ωb, formulation=form); l=L, tmax=30.0),
+            op, WS.RK53(); n=n, nr=46, CFL=1.6, layer=layer, save=false, compute_error=false,
+            inner_shell=true, R3_in=R3i, R3_out=R3o, nr3=nr3, na3=na3, max_cfl_penalty=99.0, return_state=true)
+        rt, rs = run(:total), run(:scattered)
+        t = rt.t_final
+        @test t == rs.t_final
+        c = (Rb*cos(Ωb*t), Rb*sin(Ωb*t))
+        diff2 = 0.0; scat2 = 0.0; tot2 = 0.0
+        for i in 1:n, j in 1:n, k in 1:n
+            x, y, z = WS.coord((i,j,k), h, L)
+            min(hypot(x-c[1], y-c[2], z), hypot(x+c[1], y+c[2], z)) < R3o + 2h && continue
+            total = rt.state.U[i,j,k].ψ; scattered = rs.state.U[i,j,k].ψ
+            diff2 += (total - scattered - WS.incident_fU(inc, SVector(t, x, y, z)).ψ)^2
+            scat2 += scattered^2; tot2 += total^2
+        end
+        println("total vs incident + scattered: ", sqrt(diff2/tot2), ", scattered part ", sqrt(scat2/tot2))
+        @test sqrt(diff2/tot2) < 0.01      # measured 0.003
+        # CONTROL: the bodies did scatter, by far more than the two runs differ.
+        @test scat2 > 100*diff2
     end
 end
 

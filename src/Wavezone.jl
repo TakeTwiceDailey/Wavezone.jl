@@ -94,13 +94,11 @@ include("ic/binary_scattering.jl")
 # confined to the Cartesian block.  It follows the IC include because the
 # injector reuses the same exact advanced-time multipole profile.
 include("models/incoming_wave_injection.jl")
-include("models/orbiting_binary_absorber.jl")
 include("models/incoming_potential_dipole.jl")
 
 # Cubed-sphere domain geometry and block/face connectivity.
 include("domain/cubed_sphere.jl")
 include("domain/inner_shell.jl")
-include("domain/mortar.jl")
 include("domain/overlap.jl")
 include("domain/connections.jl")
 
@@ -148,7 +146,7 @@ include("perf.jl")
 # Top-level solve() API.
 include("solve.jl")
 
-export solve, run_simulation, WaveProblem, WaveResult
+export solve, WaveProblem, WaveResult
 export ScriDiagnosticSpec, ScriSample, RadiationDiagnostics
 export InteractionDiagnosticSpec, InteractionSample, InteractionDiagnostics
 export SliceChargeDiagnosticSpec, SliceChargeSample, SliceChargeDiagnostics
@@ -160,12 +158,11 @@ export incoming_profile_energy
 export scalar_spherical_harmonic, scri_mode_index
 export AbstractWaveModel, VacuumWave, CompositeWaveModel
 export IncomingMultipoleInjector, injection_time_window, IncomingPotentialDipoleInjector, ZeroPotentialIC
-export OrbitingBinaryAbsorber, absorber_centers, absorber_coefficient
-export helical_derivative, helical_dissipation_density
 export AbstractHyperboloidalPlacement, HyperboloidalLayerSpec, AlignedLayer, EmbeddedLayer
 export AbstractPotentialLayerForm, CovectorPotential, InertialPotential
 export AbstractInitialCondition, PlaneWaveIC, OutgoingDipolePulseIC, BinaryScalarChargeIC, BinaryChargeDipoleIC, BinaryAbsorberPotentialIC
 export PotentialMagneticDipolePulseIC
+export BinaryScatteringIC, RegularScalarDipole, RegularHertzDipole
 export ZeroInitialData, IncomingMultipolePulseIC, IncomingMultipoleToneBurstIC, PolynomialPulseIC
 export AbstractSpatialOperator, CenteredOperator, AsymmetricOperator, SpatialOperatorKernel
 export DP21, DP31, DP42, DP52, DP63, DP73, DP84, DP94

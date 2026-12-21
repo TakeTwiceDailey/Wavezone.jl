@@ -73,116 +73,6 @@ end
 
 end
 
-"""
-    cube_to_sphere_face_point2(block, params, xa)
-
-Shell-2 (`params.outer_layers=true`) analog of `cube_to_sphere_face_point`:
-same gnomonic construction and angular tiling, re-anchored to blend from
-`Rout` (the seam with shell 1) out to `Rout2` (shell 2's own outer
-boundary). Its normalized coordinate spans the independent logical length
-`L2=h*(nr2-1)`. `a2` is chosen to match shell 1's own outer-edge physical
-stretch `dr/ds`, avoiding an unnecessary resolution jump at the seam (the
-SAT interface remains valid even when the two stretches differ).
-"""
-@inline function cube_to_sphere_face_point2(block,params,xa)
-
-    @unpack nr, nr2, l, Rout, Rout2, h, shell1_slope = params
-
-    s,p,q = xa[1],xa[2],xa[3]
-
-    pt = p/(l/2)
-    qt = q/(l/2)
-
-    L1 = h*(nr-1)
-    L2 = h*(nr2-1)
-    u = (s-l/2)/L2
-
-    a1 = shell1_slope
-    b1 = (Rout - l/2 - a1)
-
-    a2 = L2*(a1 + 2*b1)/L1
-    b2 = (Rout2 - Rout - a2)
-
-    r = Rout + a2*u + b2*u^2
-
-    x,y,z = ((one(Data.Number),-pt,-qt),(qt,one(Data.Number),pt),(qt,-pt,one(Data.Number)),(-qt,-pt,-one(Data.Number)),(qt,-one(Data.Number),-pt),(-one(Data.Number),-pt,qt))[block]
-
-    # Constant, not blended like shell 1's F: shell 1 blends from cube-shaped
-    # (F=1) at its inner edge to sphere-shaped (F=sqrt(1+pt²+qt²)) at its
-    # outer edge, but shell 2's both ends (Rout seam, Rout2 boundary) are
-    # already spherical, so F is the constant sphere-normalization throughout.
-    F = sqrt(1+pt^2+qt^2)
-
-    return [x,y,z].*(r/F)
-
-end
-
-# Discrete-grid-index form of cube_to_sphere_face_point2 above.
-@inline function cube_to_sphere_face_point2(params,inds)
-
-    @unpack nr, nr2, l, Rout, Rout2, h, shell1_slope = params
-
-    block,ri,pi,qi = inds
-
-    s =  l/2 + h*(ri-1)
-    p = -l/2 + h*(pi-1)
-    q = -l/2 + h*(qi-1)
-
-    pt = p/(l/2)
-    qt = q/(l/2)
-
-    L1 = h*(nr-1)
-    L2 = h*(nr2-1)
-    u = (s-l/2)/L2
-
-    a1 = shell1_slope
-    b1 = (Rout - l/2 - a1)
-
-    a2 = L2*(a1 + 2*b1)/L1
-    b2 = (Rout2 - Rout - a2)
-
-    r = Rout + a2*u + b2*u^2
-
-    x,y,z = ((one(Data.Number),-pt,-qt),(qt,one(Data.Number),pt),(qt,-pt,one(Data.Number)),(-qt,-pt,-one(Data.Number)),(qt,-one(Data.Number),-pt),(-one(Data.Number),-pt,qt))[block]
-
-    # Constant, not blended -- see the (block,params,xa) method above.
-    F = sqrt(1+pt^2+qt^2)
-
-    return (x,y,z).*(r/F)
-
-end
-
-"""
-    outer_Jacobian2(params, xμ, inds)
-
-Local Jacobian columns `(Xs,Xp,Xq) = ∂(x,y,z)/∂(s,p,q)` of shell 2's
-cube-to-sphere map at grid point `inds`, via `ForwardDiff.jacobian` over
-`cube_to_sphere_face_point2`. See `outer_Jacobian` for the shell-1 form.
-"""
-@inline function outer_Jacobian2(params,xμ,inds)
-
-    @unpack l, h = params
-
-    block,ri,pi,qi = inds
-
-    s =  l/2 + h*(ri-1)
-    p = -l/2 + h*(pi-1)
-    q = -l/2 + h*(qi-1)
-
-    xa = @Vec [s,p,q]
-
-    Xa = ForwardDiff.jacobian(xa->cube_to_sphere_face_point2(block,params,xa),xa)
-
-    Xs = Xa[:,1]
-    Xp = Xa[:,2]
-    Xq = Xa[:,3]
-
-    t,x,y,z = xμ.data
-
-    return BoundaryPoint(ThreeVector(x,y,z),ThreeVector(Xs), ThreeVector(Xp), ThreeVector(Xq),ThreeVector(0,0,0))
-
-end
-
 # ---------------------------------------------------------------------------
 # Stationary hyperboloidal layer
 # ---------------------------------------------------------------------------
@@ -200,9 +90,7 @@ end
 
 Map shell 2 to compact Cartesian coordinates `X=rho*n(p,q)`, with `rho`
 uniform between the matching sphere `Rlayer` and future null infinity at the
-finite coordinate radius `Rscri`. This is deliberately separate from
-`cube_to_sphere_face_point2`, which remains the legacy finite-radius Cauchy
-buffer map.
+finite coordinate radius `Rscri`.
 """
 @inline function hyperboloidal_layer_face_point(block,params,xa)
 
@@ -611,8 +499,8 @@ body, each wrappable by a spherical shell.
 
 **Chosen over the harmonic-mean lobes `2r₁r₂/(r₁+r₂)` for the shell
 configuration, and it is better behaved for this purpose in two ways that
-matter.** `|∇φ| = 1` exactly, which is what the embedded operators want and
-what `normalized_level_set` otherwise has to divide for; and its only kink is
+matter.** `|∇φ| = 1` exactly, which is what the embedded operators want (they
+read `Φ` as cells to the surface); and its only kink is
 the midplane, `R_orbit` from each centre against surfaces at `r_exc`, so at the
 production geometry the kink is 33.3 out while the surfaces are at 21.75 --
 far outside both. The harmonic mean's virtue is that it stays a single
@@ -654,59 +542,11 @@ Base.@propagate_inbounds @inline level_set(::AbstractInitialCondition,x,y,z,t,pa
     sphere_level_set(x,y,z,t,params)
 
 """
-    ∇φ_of(ic, xs, t, params)
-
-Gradient of the level set, by forward-mode AD of `level_set` itself. One
-definition, so the gradient cannot disagree with the surface -- which matters
-because this is the quantity the whole cells-to-the-surface reading of `Φ`
-rests on, and because the level set is expected to change (a merger needs a
-surface that can change topology).
-
-Not finite differences: `level_set` is closed form, so differencing it would
-add O(h²) error to exactly the quantity that needs to be exact, cost six
-extra evaluations per point per stage, and return 1 only approximately for a
-sphere -- making normalization perturb every existing excision result instead
-of being the exact no-op it should be.
-"""
-Base.@propagate_inbounds @inline function ∇φ_of(ic,xs,t,params)
-    @unpack excise = params
-    # Mirrors φ_of's constant when excision is off: magnitude 1, so the stored
-    # value stays φ/h exactly as before.
-    !excise && return ThreeVector(one(Data.Number),zero(Data.Number),zero(Data.Number))
-    X = SVector{3,Data.Number}(xs[1],xs[2],xs[3])
-    g = ForwardDiff.gradient(V -> level_set(ic,V[1],V[2],V[3],t,params), X)
-    return ThreeVector(g[1],g[2],g[3])
-end
-
-"""|∇φ| at `xs`."""
-Base.@propagate_inbounds @inline function level_set_grad_mag(ic,xs,t,params)
-    g = ∇φ_of(ic,xs,t,params)
-    return sqrt(@einsum g[i]*g[i])
-end
-
-# Whether `Φ_update!` renormalizes the stored level set to a signed distance.
-#
-# Every metric test in the excision machinery reads `Φ` as "cells to the
-# surface": `region_alpha_min`'s maintained layer, `ray_intersection`'s
-# `αminc <= ϕ0 <= 0` gate, the boundary-motion CFL bound `v·CFL <= |αmin|`,
-# and the support argument that one axial step moves φ by at least 1/√3. All
-# four are only true when `|∇φ| = 1`. A sphere's `|x-c| - r_exc` satisfies
-# that identically; a constant-potential surface does not -- the orbiting
-# binary measures `|∇φ| ≈ 1.5` near its surface. Dividing by `|∇φ|` leaves the
-# zero set, and hence the geometry, untouched while restoring that reading.
-#
-# Off by default. With the analytic gradient a sphere normalizes by exactly 1,
-# so turning it on there is a true no-op -- it is kept as a switch only so the
-# normalized and unnormalized binary can be compared on the same problem.
-normalized_level_set(::AbstractInitialCondition) = false
-
-"""
     Φ_update!(Φ, ic, params, t)
 
 Writes the excision boundary's level-set value `φ_of(ic,xs,t,params)/h` into
-`Φ` at every grid point, divided by `|∇φ|` when the IC asks for a normalized
-level set (see `normalized_level_set`). Called once per RK stage, since a
-moving excision boundary needs it fresh every stage. `Φ` stores only the
+`Φ` at every grid point. Called once per RK stage, since a moving excision
+boundary needs it fresh every stage. `Φ` stores only the
 scalar `φ`, not a full `StateVector`.
 """
 @parallel_indices (linear_index) function Φ_update!(Φ,ic,params,t)
@@ -719,16 +559,7 @@ scalar `φ`, not a full `StateVector`.
 
     φ = φ_of(ic,xs,t,params)
 
-    # The floor only guards against a critical point of the level set, where
-    # ∇φ vanishes -- for the binary that is the saddle between the lobes. The
-    # existing `gap_inner >= margin` assert keeps that point many cells clear
-    # of the surface, so it never falls in the band where the normalization
-    # matters; the floor is there so a run cannot divide by zero if it does.
-    g = normalized_level_set(ic) ?
-        max(level_set_grad_mag(ic,xs,t,params), Data.Number(1//8)) :
-        one(Data.Number)
-
-    Φ[inds...] = φ/(g*h)
+    Φ[inds...] = φ/h
 
     return
 

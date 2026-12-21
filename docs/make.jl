@@ -54,5 +54,5 @@ makedocs(;
     ],
 )
 
-# Deployment is added when the repository is public:
-# DocumenterVitepress.deploydocs(; repo = REPO, devbranch = "master", push_preview = true)
+# Pushes the site to the gh-pages branch. Does nothing outside GitHub Actions.
+DRAFT || DocumenterVitepress.deploydocs(; repo = REPO, devbranch = "master")

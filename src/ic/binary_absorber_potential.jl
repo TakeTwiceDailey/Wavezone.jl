@@ -52,7 +52,6 @@ supports_hyperboloidal_layer(::BinaryAbsorberPotentialIC) = true
 @inline crossing_velocity(ic::BinaryAbsorberPotentialIC,xcross,t,params,cart) =
     crossing_velocity(ic.orbit,xcross,t,params,cart)
 @inline excision_geometry(ic::BinaryAbsorberPotentialIC) = excision_geometry(ic.orbit)
-@inline normalized_level_set(ic::BinaryAbsorberPotentialIC) = normalized_level_set(ic.orbit)
 # Constants, not the orbit's: `BinaryScalarChargeIC` picks these from runtime
 # fields, so a kernel compiles every branch, including the exact-data ones that
 # call `fU` -- which this IC does not have (no solution exists once a wave is

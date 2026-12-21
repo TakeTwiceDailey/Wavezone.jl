@@ -29,3 +29,11 @@ PotentialMagneticDipolePulseIC
 BinaryChargeDipoleIC
 BinaryAbsorberPotentialIC
 ```
+
+## Scattering
+
+```@docs
+BinaryScatteringIC
+RegularScalarDipole
+RegularHertzDipole
+```

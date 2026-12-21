@@ -25,10 +25,6 @@ end
 WaveProblem(ic::AbstractInitialCondition; model::AbstractWaveModel=VacuumWave(),
             l=100.0, Rout=nothing, tmax=default_tmax()) =
     WaveProblem(ic,model,Float64(l),Rout,Float64(tmax))
-# Backward-compatible positional form from the pre-model API.
-WaveProblem(ic::AbstractInitialCondition,l::Float64,
-            Rout::Union{Float64,Nothing},tmax::Float64) =
-    WaveProblem(ic,VacuumWave(),l,Rout,tmax)
 
 """
     WaveResult
@@ -65,10 +61,6 @@ struct WaveResult
     radiation::Union{Nothing,RadiationDiagnostics}
     interaction::Union{Nothing,InteractionDiagnostics}
     slice_charges::Union{Nothing,SliceChargeDiagnostics}
-    # APPENDED, never inserted -- the convenience constructors below are
-    # positional, so a new field in the middle would silently reassign every
-    # one of them (the same invariant registers.jl carries for the allocators).
-    #
     # Shell 3's own relative L2, or `nothing` when there is no inner shell.
     # Deliberately NOT part of `final_L2_error`: see the error launch in the
     # stepping loop. `final_L2_error` covers the Cartesian cube and shell 1
@@ -89,48 +81,25 @@ struct WaveResult
     # assumed, so its resolution can be cut deliberately and checked rather
     # than cut and hoped for. `last_L2_in` was already computed and discarded.
     cartesian_L2_error::Union{Nothing,Float64}
-    # Work done by a SHARP absorbing excision surface, the boundary-condition
-    # counterpart of `interaction`'s volume absorber. Appended, never inserted.
+    # Work done by the absorbing excision surfaces.
     absorber_flux::Union{Nothing,AbsorberFluxDiagnostics}
     # Host copies of the final state, `(U, O, O2, O3, O4)` for the cube and the
     # shells (placeholder-sized where a shell is disabled), or `nothing`
-    # unless `solve(...; return_state=true)`. Appended, never inserted.
+    # unless `solve(...; return_state=true)`.
     state::Union{Nothing,NamedTuple}
     # Electromagnetic energy, gauge constraint, outer Poynting flux and Gauss
-    # charges (src/diagnostics/maxwell.jl). Appended, never inserted.
+    # charges (src/diagnostics/maxwell.jl).
     maxwell::Union{Nothing,MaxwellDiagnostics}
     # Electromagnetic radiation through scri (src/diagnostics/maxwell_scri.jl).
-    # Appended, never inserted.
+    #
     maxwell_scri::Union{Nothing,MaxwellScriDiagnostics}
     # Energy budget and constraint monitors of an embedded layer
-    # (src/diagnostics/layer_energy.jl). Appended, never inserted.
+    # (src/diagnostics/layer_energy.jl).
     layer_energy::Union{Nothing,LayerEnergyDiagnostics}
     # The scri plane against the exact layer state
-    # (src/diagnostics/scri_error.jl). Appended, never inserted.
+    # (src/diagnostics/scri_error.jl).
     scri_error::Union{Nothing,ScriErrorDiagnostics}
 end
-WaveResult(L2,Linf,t) = WaveResult(L2,Linf,t,nothing,nothing,nothing,nothing)
-WaveResult(L2,Linf,t,radiation) =
-    WaveResult(L2,Linf,t,radiation,nothing,nothing,nothing)
-WaveResult(L2,Linf,t,radiation,interaction) =
-    WaveResult(L2,Linf,t,radiation,interaction,nothing,nothing)
-WaveResult(L2,Linf,t,radiation,interaction,slice_charges) =
-    WaveResult(L2,Linf,t,radiation,interaction,slice_charges,nothing,nothing)
-WaveResult(L2,Linf,t,radiation,interaction,slice_charges,shell3) =
-    WaveResult(L2,Linf,t,radiation,interaction,slice_charges,shell3,nothing)
-WaveResult(L2,Linf,t,radiation,interaction,slice_charges,shell3,cartesian) =
-    WaveResult(L2,Linf,t,radiation,interaction,slice_charges,shell3,cartesian,nothing)
-WaveResult(L2,Linf,t,radiation,interaction,slice_charges,shell3,cartesian,absorber) =
-    WaveResult(L2,Linf,t,radiation,interaction,slice_charges,shell3,cartesian,absorber,nothing)
-WaveResult(L2,Linf,t,radiation,interaction,slice_charges,shell3,cartesian,absorber,state) =
-    WaveResult(L2,Linf,t,radiation,interaction,slice_charges,shell3,cartesian,absorber,state,nothing)
-WaveResult(L2,Linf,t,radiation,interaction,slice_charges,shell3,cartesian,absorber,state,maxwell) =
-    WaveResult(L2,Linf,t,radiation,interaction,slice_charges,shell3,cartesian,absorber,state,maxwell,nothing)
-WaveResult(L2,Linf,t,radiation,interaction,slice_charges,shell3,cartesian,absorber,state,maxwell,mscri) =
-    WaveResult(L2,Linf,t,radiation,interaction,slice_charges,shell3,cartesian,absorber,state,maxwell,mscri,nothing)
-WaveResult(L2,Linf,t,radiation,interaction,slice_charges,shell3,cartesian,absorber,state,maxwell,mscri,layer) =
-    WaveResult(L2,Linf,t,radiation,interaction,slice_charges,shell3,cartesian,absorber,state,maxwell,mscri,layer,nothing)
-
 """Host-resident copy of a (CPU or GPU) `CellArray`."""
 function host_copy(A)
     B = CPUCellArray{eltype(A)}(undef, size(A)...)
@@ -141,36 +110,37 @@ end
 """
     excision_safety_checks(ic, params, op)
 
-Geometry safety checks for the excision boundary, called unconditionally at
-the top of `solve()`, dispatched on `ic` so an IC with a differently-shaped
-excision level set (e.g. `BinaryScalarChargeIC`'s two-source surface) can
-fully replace this default single-sphere check with its own asserts (see
-`src/ic/binary_orbiting_charge.jl`'s override).
+Geometry safety checks for the excision boundary, dispatched on `ic` so an IC
+with a differently-shaped excision level set (e.g. `BinaryScalarChargeIC`'s
+two-source surface) can fully replace this default single-sphere check with
+its own asserts (see `src/ic/binary_orbiting_charge.jl`'s override).
 
-The default below only checks a genuinely *moving* excision boundary (gated
-on `R_orbit>0`); the long-validated static (origin-centered) case is
-unaffected.
+`solve()` calls it twice: before anything reads the level set, with `ht=0` so
+that only the clearances are tested, and again once the time step is known.
 """
 function excision_safety_checks(ic, params, op)
 
     @unpack excise, R_orbit, ω, ht, h, l, r_exc = params
 
-    excise && R_orbit > 0 || return nothing
+    excise || return nothing
 
-    # Boundary-motion CFL: the excision boundary must move no more than
-    # ~1 grid cell per timestep, or ray_intersection's fixed-depth
-    # crossing search (src/domain/cubed_sphere.jl) can miss the true
-    # crossing entirely.
-    @smart_assert R_orbit*ω*ht/h <= 1
-
-    # Orbit/sphere resolution safeguard: a "slow branch" grid point can
+    # Resolution safeguard: a "slow branch" grid point can
     # sit up to (max_boundary_width+1) grid cells outside the true
     # excision surface, and ray_intersection's own crossing search then
     # walks up to (boundary_width+2) cells further from THAT point -- so
     # the farthest any array access can reach from the origin is
     # R_orbit + r_exc + (2*max_boundary_width+3)*h (triangle inequality
-    # against the moving center, not just the sphere's own surface).
-    @smart_assert l/2 - (R_orbit + r_exc) >= (2*max_boundary_width(op)+3)*h
+    # against the center, not just the sphere's own surface).
+    cells = 2*max_boundary_width(op)+3
+    room = l/2 - (R_orbit + r_exc)
+    @smart_assert room > 0 "the excised sphere (R_orbit=$R_orbit, r_exc=$r_exc) reaches the cube face at l/2=$(l/2); reduce r_exc or R_orbit, or increase l"
+    @smart_assert room >= cells*h "the grid is too coarse for this excised sphere: the operator needs $cells grid cells between the sphere and the cube face, and there are only $(round(room/h; digits=1)). Use n >= $(ceil(Int, 1 + cells*l/room)), an operator with a narrower boundary closure, or excise=false"
+
+    # Boundary-motion CFL: the excision boundary must move no more than
+    # ~1 grid cell per timestep, or ray_intersection's fixed-depth
+    # crossing search (src/domain/cubed_sphere.jl) can miss the true
+    # crossing entirely.
+    @smart_assert R_orbit == 0 || R_orbit*ω*ht/h <= 1 "the excised sphere moves $(R_orbit*ω*ht/h) grid cells per time step, more than one; reduce CFL or ω"
 
     return nothing
 end
@@ -354,9 +324,7 @@ Initial conditions for binaries set the orbit themselves.
   condition must support this.
 - `R3_in`, `R3_out`: inner and outer radius of the shells. Both are required.
 - `nr3=9`, `na3=9`: radial and angular points of the shells.
-- `shell_glue`: coupling to the cube, `:overlap` for overlapping grids or `:mortar` for a
-  shared surface.
-- `shell_gap=4`: width of the overlap in grid cells. The radius of the hole in the cube is
+- `shell_gap=4`: the shells and the cube overlap by this many grid cells. The radius of the hole in the cube is
   then `R3_out - shell_gap*h`, and `r_exc` must not be given.
 - `max_cfl_penalty=1.5`: stop with an error if the shells would shorten the time step by
   more than this factor.
@@ -394,10 +362,6 @@ Initial conditions for binaries set the orbit themselves.
   depends on `nr`. Fix it in convergence studies where `nr` is not proportional to `n`.
 - `diss_psi=true`: apply the scheme's dissipation to the field itself as well as to its
   derivatives. `false` gives the scheme of arXiv:2607.14403.
-
-The keywords `hyperboloidal_layer`, `outer_layers` and `Rout2` are an older way to set up
-an aligned layer; use `layer` instead. `mortar_L`, `mortar_theta`, `mortar_cadence` and
-`shell_exact_outer` exist for testing the shell coupling.
 """
 function solve(prob::WaveProblem, op::Union{AbstractSpatialOperator,WaveOperator}, alg::AbstractRKAlgorithm; kwargs...)
     try
@@ -416,9 +380,7 @@ function _solve_impl(prob::WaveProblem, op::Union{AbstractSpatialOperator,WaveOp
                m::Float64=default_mass(),
                visualize::Bool=false, save::Bool=true, excise::Bool=true, R_orbit::Float64=0.0,
                r_exc::Union{Float64,Nothing}=nothing,
-               outer_layers::Bool=false, hyperboloidal_layer::Bool=false,
                layer::Union{Nothing,HyperboloidalLayerSpec}=nothing,
-               Rout2::Union{Float64,Nothing}=nothing,
                frame_every::Union{Int,Nothing}=nothing,
                error_every::Union{Int,Nothing}=nothing,
                compute_error::Union{Bool,Nothing}=nothing,
@@ -433,25 +395,10 @@ function _solve_impl(prob::WaveProblem, op::Union{AbstractSpatialOperator,WaveOp
                checkpoint_file::Union{String,Nothing}=nothing,
                history_prefix::Union{String,Nothing}=nothing,
                history_meta::String="",
-               inner_shell::Bool=false, mortar_L::Int=0,
-               mortar_theta::Union{Symbol,Float64}=:auto,
-               shell_exact_outer::Bool=false,
-               # How the inner shell couples to the cube: `:mortar` (the cube's
-               # cut surface is the shell's outer surface, r_exc = R3_out) or
-               # `:overlap` (overset grids: the cube's
-               # sphere sits `shell_gap` cells inside the shell, r_exc is
-               # derived as R3_out - shell_gap*h; src/domain/overlap.jl).
-               shell_glue::Union{Symbol,Nothing}=nothing, shell_gap::Real=4,
-               # The shifted-shell characteristic conditions. ON by default:
-               # they are what the SBP energy estimate demands once the grid
-               # velocity is a shift (a BC wherever a speed is negative, tau
-               # scaled by |c_X|), and both reduce to the unshifted scheme
-               # EXACTLY at v=0, which is what keeps the static path
-               # bit-identical. See SAT_inner for the derivation.
-               # WHEN the moving mortar is re-derived. `:stage` is the only
-               # cadence that matches the excision it couples to -- see the
-               # rebuild block in the time loop for the measurement.
-               mortar_cadence::Symbol=:stage,
+               inner_shell::Bool=false,
+               # The cube's sphere sits `shell_gap` cells inside the shell:
+               # r_exc is derived as R3_out - shell_gap*h (src/domain/overlap.jl).
+               shell_gap::Real=4,
                # Orbital angular frequency override. Params' default ties it to
                # R_orbit as 0.75/R_orbit, which PINS the orbital speed at
                # R_orbit*ω = 0.75 however R_orbit is varied -- so a velocity
@@ -499,25 +446,11 @@ function _solve_impl(prob::WaveProblem, op::Union{AbstractSpatialOperator,WaveOp
                                      max_boundary_width(wop.outer)) "n is too small for the selected Cartesian/angular SBP closures"
     @smart_assert resolved_nr > 2*max_boundary_width(wop.outer) "nr is too small for the selected outer radial SBP closure"
 
-    # Resolve the host-side layer description before constructing the isbits
-    # Params value carried into kernels. The historical boolean/Rout/Rout2
-    # spelling remains an aligned-placement compatibility path.
-    @smart_assert isnothing(layer) || !hyperboloidal_layer "pass either layer=HyperboloidalLayerSpec(...) or hyperboloidal_layer=true, not both"
-    layer_spec = if !isnothing(layer)
-        layer
-    elseif hyperboloidal_layer
-        onset = isnothing(prob.Rout) ? 3*prob.l/2 : prob.Rout
-        scri = isnothing(Rout2) ? onset+3*prob.l/4 : Rout2
-        HyperboloidalLayerSpec(onset=onset,scri=scri,placement=AlignedLayer())
-    else
-        nothing
-    end
-    have_layer = !isnothing(layer_spec)
-    embedded_layer = have_layer && layer_spec.placement isa EmbeddedLayer
-    aligned_layer = have_layer && layer_spec.placement isa AlignedLayer
+    have_layer = !isnothing(layer)
+    embedded_layer = have_layer && layer.placement isa EmbeddedLayer
+    aligned_layer = have_layer && layer.placement isa AlignedLayer
     @smart_assert !have_layer || embedded_layer || aligned_layer "unsupported hyperboloidal layer placement"
     @smart_assert isnothing(scri_diagnostics) || have_layer "scri diagnostics require a hyperboloidal layer"
-    @smart_assert !(embedded_layer && outer_layers) "embedded placement uses shell 1 and cannot be combined with outer_layers=true"
     @smart_assert isnothing(interaction_diagnostics) || !excise "Cartesian interaction diagnostics currently require excise=false; excision needs cut-cell weights and an inner-boundary flux"
     diagnostic_specs = (
         scri_diagnostics,interaction_diagnostics,slice_charge_diagnostics)
@@ -535,19 +468,15 @@ function _solve_impl(prob::WaveProblem, op::Union{AbstractSpatialOperator,WaveOp
     end
 
     if !isnothing(layer)
-        @smart_assert isnothing(Rout2) "layer.scri replaces the legacy Rout2 keyword"
-        expected_radius = embedded_layer ? layer_spec.scri : layer_spec.onset
+        expected_radius = embedded_layer ? layer.scri : layer.onset
         @smart_assert isnothing(prob.Rout) || prob.Rout == expected_radius "WaveProblem.Rout conflicts with layer geometry; omit Rout when using layer=..."
     end
 
-    have_shell2 = outer_layers || aligned_layer
     resolved_Rout = have_layer ?
-        (embedded_layer ? layer_spec.scri : layer_spec.onset) : prob.Rout
-    resolved_Rout2 = have_layer ? layer_spec.scri : Rout2
-    resolved_Rlayer = have_layer ? layer_spec.onset :
+        (embedded_layer ? layer.scri : layer.onset) : prob.Rout
+    resolved_Rlayer = have_layer ? layer.onset :
         (isnothing(resolved_Rout) ? 3*prob.l : resolved_Rout)
-    resolved_Rscri = have_layer ? layer_spec.scri :
-        (isnothing(resolved_Rout2) ? 2*resolved_Rlayer : resolved_Rout2)
+    resolved_Rscri = have_layer ? layer.scri : 2*resolved_Rlayer
 
     @smart_assert !aligned_layer || resolved_Rout > prob.l "aligned placement requires onset>l so shell 1 remains nonsingular"
     @smart_assert !have_layer || resolved_Rscri > resolved_Rlayer "scri must exceed the hyperboloidal onset"
@@ -572,7 +501,7 @@ function _solve_impl(prob::WaveProblem, op::Union{AbstractSpatialOperator,WaveOp
     common_kwargs = merge(
         (n=resolved_n,nr=resolved_nr,nr2=resolved_nr2,l=prob.l,CFL=CFL,
          shell1_slope=resolved_shell1_slope,
-         m=m,tmax=prob.tmax,excise=excise,outer_layers=have_shell2,
+         m=m,tmax=prob.tmax,excise=excise,outer_layers=aligned_layer,
          hyperboloidal_layer=have_layer,embedded_layer=embedded_layer,
          Rlayer=resolved_Rlayer,Rscri=resolved_Rscri),
         orbit_params(ic,R_orbit),
@@ -582,29 +511,18 @@ function _solve_impl(prob::WaveProblem, op::Union{AbstractSpatialOperator,WaveOp
          con_damp=Data.Number(con_damp),diss_psi=Data.Number(diss_psi)),
     )
     rout_kwargs = isnothing(resolved_Rout) ? NamedTuple() : (Rout=resolved_Rout,)
-    # Default glue: the overset coupling wherever there is a coupling to choose
-    # (the shell is on, the cube's cut surface is its interface, and the
-    # shell's outer surface is not closed with exact data); otherwise :mortar,
-    # which in those configurations is the legacy no-op/exact path.
-    shell_glue = something(shell_glue,
-        inner_shell && !shell_exact_outer && excision_bc(ic) isa InterfaceExcisionBC ? :overlap : :mortar)
-    @smart_assert shell_glue in (:mortar,:overlap) "shell_glue must be :mortar or :overlap, got :$shell_glue"
-    shell_overlap = shell_glue === :overlap
-    @smart_assert !shell_overlap || inner_shell "shell_glue=:overlap couples the inner shell to the cube; it needs inner_shell=true"
-    @smart_assert !shell_overlap || !shell_exact_outer "shell_exact_outer closes the shell's outer surface with exact data, so there is no coupling to choose; drop shell_glue=:overlap"
-    @smart_assert !shell_overlap || !isnothing(R3_out) "shell_glue=:overlap derives the cube's sphere from the shell's outer radius: pass R3_out"
-    @smart_assert !shell_overlap || isnothing(r_exc) "under shell_glue=:overlap the cube's sphere is derived as R3_out - shell_gap*h; do not pass r_exc"
-    @smart_assert !shell_overlap || shell_gap > 0 "shell_gap must be positive (cells), got $shell_gap"
-    # Overset: the cube's sphere sits shell_gap cells inside the shell.
-    r_exc_resolved = shell_overlap ? R3_out - Float64(shell_gap)*prob.l/(resolved_n-1) : r_exc
+    # The cube's sphere sits shell_gap cells inside the shell.
+    @smart_assert !inner_shell || !isnothing(R3_out) "the cube's sphere is derived from the shell's outer radius: inner_shell=true needs R3_out"
+    @smart_assert !inner_shell || isnothing(r_exc) "with inner_shell=true the cube's sphere is derived as R3_out - shell_gap*h; do not pass r_exc"
+    @smart_assert !inner_shell || shell_gap > 0 "shell_gap must be positive (cells), got $shell_gap"
+    r_exc_resolved = inner_shell ? R3_out - Float64(shell_gap)*prob.l/(resolved_n-1) : r_exc
     rexc_kwargs = isnothing(r_exc_resolved) ? NamedTuple() : (r_exc=r_exc_resolved,)
-    rout2_kwargs = isnothing(resolved_Rout2) ? NamedTuple() : (Rout2=resolved_Rout2,)
+    rout2_kwargs = have_layer ? (Rout2=layer.scri,) : NamedTuple()
     # Shell 3. Each is omitted when unset so Params' own default expression
     # runs. Note R3_in and R3_out are BOTH required when inner_shell=true:
     # R3_in is the fixed physical boundary, R3_out the per-resolution seam
     # from inner_shell_geometry. Neither has a usable default.
-    shell3_kwargs = (; inner_shell=inner_shell, shell_exact_outer=shell_exact_outer,
-                     shell_overlap=shell_overlap,
+    shell3_kwargs = (; inner_shell=inner_shell,
                      (isnothing(R3_out) ? NamedTuple() : (R3_out=R3_out,))...,
                      (isnothing(R3_in)  ? NamedTuple() : (R3_in=R3_in,))...,
                      (isnothing(nr3)    ? NamedTuple() : (nr3=nr3,))...,
@@ -615,7 +533,7 @@ function _solve_impl(prob::WaveProblem, op::Union{AbstractSpatialOperator,WaveOp
                      # and a caller who set one of them inconsistently would get
                      # a silently wrong donor layout rather than an error.
                      # `n_crossings` is 4 for two spheres because a grid line
-                     # can meet both; see mortar_donor_slot.
+                     # can meet both; see overlap_slot.
                      n_shells = inner_shell_count(excision_geometry(ic)),
                      n_crossings = 2*max(1, inner_shell_count(excision_geometry(ic))))
     params = Params(;common_kwargs...,rout_kwargs...,rexc_kwargs...,rout2_kwargs...,shell3_kwargs...)
@@ -679,9 +597,11 @@ function _solve_impl(prob::WaveProblem, op::Union{AbstractSpatialOperator,WaveOp
     @smart_assert S_ic === ScalarState || ic isa FourScalarIC || iszero(m) "the 4-potential system is massless (no Proca term); got m=$m"
     @smart_assert S_ic === ScalarState || ic isa FourScalarIC || supports_potential_state(model) "Cartesian source models are written for the scalar field; $(typeof(model)) has no 4-potential form"
 
+    # The initial data already reads the level set around the excised region, so
+    # its clearances are checked here; ht=0 leaves the motion bound for later.
+    excision_safety_checks(ic,reconstruct(params;ht=zero(params.ht)),wop.inner)
     initial_data_safety_checks(ic,params,wop)
     inner_shell_safety_checks(ic,params,wop.inner)
-    hyperboloidal_layer && hyperboloidal_seed_safety_checks(ic)
 
     VISUAL = visualize
 
@@ -689,7 +609,7 @@ function _solve_impl(prob::WaveProblem, op::Union{AbstractSpatialOperator,WaveOp
     if USE_GPU
 
         Us,Os,Λgeom,Φ,U_CPU,O_CPU,Λgeom_CPU,Φ_CPU,Os2,Λgeom2,O2_CPU,Λgeom2_CPU,
-            Os3,Λgeom3,O3_CPU,Λgeom3_CPU,Ubar,Ubar_CPU,Ws3,
+            Os3,Λgeom3,O3_CPU,Λgeom3_CPU,Ubar,Ws3,
             Os4,Λgeom4,O4_CPU,Λgeom4_CPU,Ws4 = GPU_allocations(alg,params; S=state_type(ic))
 
         Un = Us[1]
@@ -714,14 +634,9 @@ function _solve_impl(prob::WaveProblem, op::Union{AbstractSpatialOperator,WaveOp
     if excise
         @parallel (1:length(Φ)) Φ_update!(Φ,ic,params,t)
 
-        # ⚠ STAGE IT TO THE HOST. `mortar_setup` below reads
-        # `USE_GPU ? Φ_CPU : Φ`, and this is the ONLY thing that populates
-        # `Φ_CPU` before it. Without it the mortar is built against an
-        # UNINITIALIZED host array: no cell reads negative, the cut set comes
-        # back EMPTY, and the moment fit dies with "Gram is not positive
-        # definite ... with 0 points". GPU-only, so the CPU-pinned suite
-        # cannot see it -- this copy used to ride inside the extrapolation
-        # setup audit and was lost with it when that was retired.
+        # Stage it to the host: `discrete_seed_cube!` below reads
+        # `USE_GPU ? Φ_CPU : Φ`, and this is the only thing that fills `Φ_CPU`
+        # before it.
         @static if USE_GPU
             copy!(Φ_CPU.data, Φ.data)
         end
@@ -792,21 +707,14 @@ function _solve_impl(prob::WaveProblem, op::Union{AbstractSpatialOperator,WaveOp
 
     end
 
-    # Shell 2 is either the legacy finite-radius Cauchy buffer or the regular
-    # compact layer. In the latter case every coordinate/Jacobian below is
-    # compact X=rho*n and the exact state is evaluated directly in (tau,X),
-    # including at Omega=0; physical r is never formed.
+    # Shell 2 is the aligned layer. Every coordinate/Jacobian below is compact
+    # X=rho*n and the exact state is evaluated directly in (tau,X), including at
+    # Omega=0; physical r is never formed.
     if outer_layers
 
-        if hyperboloidal_layer
-            for ri in 1:nr2
-                rho = hyperboloidal_layer_radius(params,ri)
-                if USE_GPU
-                    Λgeom2_CPU.Hyper[ri] = hyperboloidal_coefficients(params,rho)
-                else
-                    Λgeom2.Hyper[ri] = hyperboloidal_coefficients(params,rho)
-                end
-            end
+        for ri in 1:nr2
+            rho = hyperboloidal_layer_radius(params,ri)
+            (USE_GPU ? Λgeom2_CPU : Λgeom2).Hyper[ri] = hyperboloidal_coefficients(params,rho)
         end
 
         Threads.@threads for ri in 1:nr2
@@ -815,18 +723,18 @@ function _solve_impl(prob::WaveProblem, op::Union{AbstractSpatialOperator,WaveOp
 
                 inds = (block,ri,pi,qi)
 
-                x,y,z = hyperboloidal_layer ? hyperboloidal_layer_face_point(params,inds) : cube_to_sphere_face_point2(params,inds)
+                x,y,z = hyperboloidal_layer_face_point(params,inds)
 
                 xμ = @Vec [t,x,y,z]
 
+                Λxyz = hyperboloidal_layer_Jacobian(params,xμ,inds)
+
                 if USE_GPU
-                    O2_CPU[block,ri,pi,qi] = hyperboloidal_layer ? hyperboloidal_seed_fU(ic,xμ,Λgeom2_CPU.Hyper[ri]) : seed_fU(ic,xμ)
-                    Λxyz = hyperboloidal_layer ? hyperboloidal_layer_Jacobian(params,xμ,inds) : outer_Jacobian2(params,xμ,inds)
+                    O2_CPU[block,ri,pi,qi] = hyperboloidal_seed_fU(ic,xμ,Λgeom2_CPU.Hyper[ri])
                     Λgeom2_CPU.Λ[block,ri,pi,qi] = Λxyz
                     Λgeom2_CPU.Λi[block,ri,pi,qi], Λgeom2_CPU.SqrtDetMetric[block,ri,pi,qi] = outer_geometry(Λxyz)
                 else
-                    On2[block,ri,pi,qi] = hyperboloidal_layer ? hyperboloidal_seed_fU(ic,xμ,Λgeom2.Hyper[ri]) : seed_fU(ic,xμ)
-                    Λxyz = hyperboloidal_layer ? hyperboloidal_layer_Jacobian(params,xμ,inds) : outer_Jacobian2(params,xμ,inds)
+                    On2[block,ri,pi,qi] = hyperboloidal_seed_fU(ic,xμ,Λgeom2.Hyper[ri])
                     Λgeom2.Λ[block,ri,pi,qi] = Λxyz
                     Λgeom2.Λi[block,ri,pi,qi], Λgeom2.SqrtDetMetric[block,ri,pi,qi] = outer_geometry(Λxyz)
                 end
@@ -922,11 +830,9 @@ function _solve_impl(prob::WaveProblem, op::Union{AbstractSpatialOperator,WaveOp
                 discrete_seed_shell!(O_CPU,Λgeom_CPU.Λ,Λgeom_CPU.Λi,wop.outer,params,nr,n,repair_flat,seed_gauge,t)
             end
             if outer_layers
-                hyperboloidal_layer ?
-                    discrete_seed_layer!(O2_CPU,Λgeom2_CPU.Λi,inds->Λgeom2_CPU.Hyper[inds[2]],
-                                         inds->compact_radial_normal(Λgeom2_CPU.Λi[inds...]),
-                                         wop.outer,params,nr2,n,repair_layer) :
-                    discrete_seed_shell!(O2_CPU,Λgeom2_CPU.Λ,Λgeom2_CPU.Λi,wop.outer,params,nr2,n,repair_flat,seed_gauge,t)
+                discrete_seed_layer!(O2_CPU,Λgeom2_CPU.Λi,inds->Λgeom2_CPU.Hyper[inds[2]],
+                                     inds->compact_radial_normal(Λgeom2_CPU.Λi[inds...]),
+                                     wop.outer,params,nr2,n,repair_layer)
             end
             if inner_shell
                 discrete_seed_shell!(O3_CPU,Λgeom3_CPU.Λ,Λgeom3_CPU.Λi,wop.outer,params,params.nr3,params.na3,repair_flat,seed_gauge,t)
@@ -941,11 +847,9 @@ function _solve_impl(prob::WaveProblem, op::Union{AbstractSpatialOperator,WaveOp
                 discrete_seed_shell!(On,Λgeom.Λ,Λgeom.Λi,wop.outer,params,nr,n,repair_flat,seed_gauge,t)
             end
             if outer_layers
-                hyperboloidal_layer ?
-                    discrete_seed_layer!(On2,Λgeom2.Λi,inds->Λgeom2.Hyper[inds[2]],
-                                         inds->compact_radial_normal(Λgeom2.Λi[inds...]),
-                                         wop.outer,params,nr2,n,repair_layer) :
-                    discrete_seed_shell!(On2,Λgeom2.Λ,Λgeom2.Λi,wop.outer,params,nr2,n,repair_flat,seed_gauge,t)
+                discrete_seed_layer!(On2,Λgeom2.Λi,inds->Λgeom2.Hyper[inds[2]],
+                                     inds->compact_radial_normal(Λgeom2.Λi[inds...]),
+                                     wop.outer,params,nr2,n,repair_layer)
             end
             if inner_shell
                 discrete_seed_shell!(On3,Λgeom3.Λ,Λgeom3.Λi,wop.outer,params,params.nr3,params.na3,repair_flat,seed_gauge,t)
@@ -969,7 +873,7 @@ function _solve_impl(prob::WaveProblem, op::Union{AbstractSpatialOperator,WaveOp
             copy!(Λgeom2.Λ.data, Λgeom2_CPU.Λ.data)
             copy!(Λgeom2.Λi.data, Λgeom2_CPU.Λi.data)
             copy!(Λgeom2.SqrtDetMetric.data, Λgeom2_CPU.SqrtDetMetric.data)
-            hyperboloidal_layer && copy!(Λgeom2.Hyper.data, Λgeom2_CPU.Hyper.data)
+            copy!(Λgeom2.Hyper.data, Λgeom2_CPU.Hyper.data)
         end
         if inner_shell
             copy!(On3.data, O3_CPU.data)
@@ -985,69 +889,8 @@ function _solve_impl(prob::WaveProblem, op::Union{AbstractSpatialOperator,WaveOp
         end
     end
 
-    # The non-conforming (mortar) interface. Built HERE and not in the allocators:
-    # `nA` is the size of the cut set, known only once `Phi` is realized (just
-    # above) and shell 3's Jacobian is built (just above that) -- both AFTER
-    # CPU_allocations/GPU_allocations run. It is host-only and joins the
-    # `shells` bundle, so no kernel signature changes.
-    #
-    # This is the build at the body's INITIAL position. A static body never
-    # needs another; a moving one is re-derived once per step by
-    # `mortar_rebuild`, in the time loop below. The invariant half of the
-    # mortar -- everything on the ring side -- comes from HERE in both cases.
-    # `shell_exact_outer` is the ISOLATED-shell configuration: the outer radial
-    # surface takes the IC's own exact condition instead of the interface, so no
-    # mortar is built at all.
-    mortar3 = nothing
-    mortar4 = nothing
-    # The overset coupling transfers by interpolation on the device and builds
-    # no mortar at all (src/domain/overlap.jl).
-    if inner_shell && !shell_exact_outer && !params.shell_overlap
-        # Both inputs must be HOST arrays; the same `USE_GPU ? _CPU : _` idiom
-        # the speed-bound block below uses (a ternary evaluates one branch, so
-        # the GPU-only locals are never touched on CPU).
-        #
-        # ONE MORTAR PER BODY. They share the donor arrays, writing disjoint
-        # crossing slots (body 1 -> 1:2, body 2 -> 3:4, see mortar_donor_slot),
-        # so the second is additive and neither can overwrite the other. Each
-        # is built against its OWN body's geometry, and `geom` is passed so
-        # `mortar_cut_points` can label each crossing with the body it belongs
-        # to -- without it the labels would all be 1 and the two mortars would
-        # collide in slots 1:2.
-        geom = excision_geometry(ic)
-        mortar3 = mortar_setup(wop.inner, wop.outer, params,
-                               USE_GPU ? Φ_CPU : Φ,
-                               (USE_GPU ? Λgeom3_CPU : Λgeom3).Λ,
-                               excision_center(t,params,1), geom, 1;
-                               L_override=mortar_L, theta=mortar_theta, S=state_type(ic))
-        if params.n_shells >= 2
-            mortar4 = mortar_setup(wop.inner, wop.outer, params,
-                                   USE_GPU ? Φ_CPU : Φ,
-                                   (USE_GPU ? Λgeom4_CPU : Λgeom4).Λ,
-                                   excision_center(t,params,2), geom, 2;
-                                   L_override=mortar_L, theta=mortar_theta, S=state_type(ic))
-        end
-
-        # The per-crossing penalty rescaling the A-side moment fit requires.
-        # Laid out in the donor arrays' own shape so `SAT_in` reads it with the
-        # same index arithmetic, and 1 everywhere there is no crossing. The
-        # second body writes only ITS slots, so the order of these two calls
-        # does not matter -- but both must run, or one body's crossings keep
-        # the unfitted ratio 1 while its weights were fitted.
-        upload_mortar_tau!((mortar3, mortar4), Ubar, USE_GPU ? Ubar_CPU : nothing)
-    end
-
-    # The host-only shell bundle, assembled once. solve() calls the BUNDLE form
-    # of time_step! rather than the flat forwarder, because the mortar is not a
-    # flat argument -- see the forwarders' comment in src/rk/abstract.jl.
-    shells = (s1=(O=Os,  g=Λgeom),
-              s2=(O=Os2, g=Λgeom2),
-              s3=(O=Os3, g=Λgeom3, donor=Ubar, mortar=mortar3, W=Ws3),
-              s4=(O=Os4, g=Λgeom4, donor=Ubar, mortar=mortar4, W=Ws4),
-              # Filled in below once `ht` is known. `nothing` for every cadence
-              # but `:stage`, and for every run without a moving mortar, so the
-              # stage loop's check folds away.
-              rebuild=nothing)
+    # The host-only shell bundle, assembled once (src/rk/registers.jl).
+    shells = shell_bundle((;Os,Λgeom,Os2,Λgeom2,Os3,Λgeom3,Ubar,Ws3,Os4,Λgeom4,Ws4))
 
     # The embedded shell is nonorthogonal and its characteristic speeds are
     # genuinely pointwise. Use the precomputed host geometry to obtain its
@@ -1114,8 +957,6 @@ function _solve_impl(prob::WaveProblem, op::Union{AbstractSpatialOperator,WaveOp
     model_safety_checks(model,ic,params,wop)
     if interaction_diagnostics !== nothing
         @smart_assert supports_interaction_diagnostics(model) "$(typeof(model)) does not provide a complete interaction-work decomposition"
-        validate_interaction_rotation(
-            model,interaction_diagnostics.rotation_rate)
     end
 
     mem = memory_estimate(alg,params; S=state_type(ic))
@@ -1144,25 +985,6 @@ function _solve_impl(prob::WaveProblem, op::Union{AbstractSpatialOperator,WaveOp
         realized = dt_no_shell/target_dt
         println("Shell 3: R3_in=$R3_in R3_out=$R3_out, nr3=$nr3, na3=$na3 || max_sum=$(shell3_max_sum) vs cube $(CUBE_MAX_SUM) || geometry ratio=$(max(one(Data.Number),shell3_max_sum/CUBE_MAX_SUM)) || REALIZED dt penalty=$(realized)")
     end
-    if mortar3 !== nothing
-        # ⚠ THE PENALTY MARGIN IS PRINTED BECAUSE IT IS THIN, not because it is
-        # interesting. `MORTAR_TAU_FLOOR` gates at 0.35 while the production
-        # binary ladder measures 0.403 at its worst orbital phase -- a 15%
-        # margin over a floor that was itself bracketed, not resolved. The
-        # under-penalized failure is silent (see MORTAR_TAU_FLOOR), so the only
-        # thing standing between it and a quietly wrong run is somebody reading
-        # this number. It also moves with phase, so the setup value is a sample
-        # rather than a bound; the per-rebuild assert is what covers the rest.
-        mo = mortar3.ops
-        println("Mortar: L=$(mortar3.L), nA=$(mortar3.nA), nB=$(mortar3.nB) || "*
-                "theta=$(round(mo.moment_theta,digits=3)) || "*
-                "tauA=$(round.(extrema(mo.tau_ratio),digits=3)) "*
-                "tauB=$(round.(extrema(mo.tau_ratio_B),digits=3)) || "*
-                "MARGIN=$(round(min(minimum(mo.tau_ratio),minimum(mo.tau_ratio_B)),digits=3)) "*
-                "(floor $(MORTAR_TAU_FLOOR)) || "*
-                "K&W resid=$(mo.accuracy_residual)")
-    end
-
     # The shells' state and the bodies' centres, for the frame renderer. On GPU
     # the shells must be staged to the host first, like every other array the
     # renderer touches. `nothing` without a shell, which is how `make_frame`
@@ -1434,8 +1256,7 @@ function _solve_impl(prob::WaveProblem, op::Union{AbstractSpatialOperator,WaveOp
     if save
         mkpath(outdir)
         geometry_tag = have_layer ?
-            "_layer_$(placement_name)_R$(Rlayer)_S$(Rscri)" :
-            outer_layers ? "_shell2_R$(Rout)_R2$(Rout2)" : "_R$(Rout)"
+            "_layer_$(placement_name)_R$(Rlayer)_S$(Rscri)" : "_R$(Rout)"
         datafile = h5open(outdir*"/data_"*operator_name(wop.inner)*"_"*
             operator_type_name(wop.inner)*"_"*rk_name(alg)*"_n"*string(n)*
             "_nr"*string(nr)*"_nr2"*string(nr2)*geometry_tag*".h5","w")
@@ -1565,96 +1386,6 @@ function _solve_impl(prob::WaveProblem, op::Union{AbstractSpatialOperator,WaveOp
         write_surface_live!(live_history,0,t,asample)
     end
 
-    # ------------------------------------------------------------------
-    # THE MOVING MORTAR'S CADENCE
-    # ------------------------------------------------------------------
-    # One function, three cadences, so the wrong ones stay MEASURABLE instead of
-    # being deleted -- the first binary shell ladder was run on one of them and
-    # measured order 0.85 against an exact column's 3.03.
-    #
-    # A mortar built for the body at `tau` hands the shell the field sampled on
-    # the body's position at `tau`, so a stage at `t_i` reads a donor wrong by
-    # `(t_i - tau)*v*grad(psi)`. `total_rhs_update!` calls `Φ_update!` at
-    # `t_stage`, so the excision this transfer couples to moves at EVERY stage:
-    # a mortar fixed for the whole step is the COARSER cadence, not a matched
-    # one. Weighted over the stages the residual lag is
-    #     sum_i b_i (t_i - tau) = (t - tau) + ht/2        (sum b_i c_i = 1/2)
-    #
-    #   :stage     tau = t_stage, lag identically 0  -> the scheme's order
-    #   :frozen    never rebuilt                     -> Phase-10 timing control
-    #
-    # The step-based cadences that measured this (`:step`, `:step_mid`, and
-    # `mortar_rebuild_every`) were removed once the
-    # finding is settled: `:step` is O(h) and caps the scheme at FIRST order,
-    # and `:step_mid` only cancels the leading term. Neither is a setting to
-    # reach for.
-    #
-    # Measured host-only at five R/h with a smooth field (scratchpad `stale.jl`):
-    # a fresh mortar transfers at order 2.96, a one-step-stale one at 1.00, and a
-    # four-step-stale one at 1.00 with exactly 4x the constant. Refreshing the
-    # sampling POSITIONS alone removes only 17% of it -- the harmonics and the
-    # fitted weights are evaluated against the same displaced surface, so the
-    # geometry has to move as a whole. Confirmed on the real scheme at n=81,
-    # tmax=100: 1.500760e-3 at `every=4` against 5.136736e-4 at `every=1`.
-    #
-    # `:stage` costs one rebuild per stage. That is the honest price of the
-    # order; the cut scan that dominates it is the natural target, and optimising
-    # it is a separate change with this as its correctness reference.
-    # ⚠ `let`, NOT a bare closure. `params` is REASSIGNED in this function
-    # (`params = reconstruct(params; ht=..., nt=...)`), and Julia boxes any
-    # captured variable that is assigned anywhere in the enclosing scope. A
-    # `Core.Box` reaching `Φ_update!` is one of the CPU-fine/GPU-fatal
-    # constructs catalogued in src/backend.jl -- the CPU suite cannot see it.
-    # Binding fresh names here pins the captures by value.
-    rebuild_mortars_at = let P  = params, IC = ic, PHI = Φ,
-                             PHIH = (USE_GPU ? Φ_CPU : Φ),
-                             UB = Ubar, UBH = (USE_GPU ? Ubar_CPU : nothing),
-                             OPI = wop.inner, GEOM = excision_geometry(ic)
-        function (sh, tau)
-            @parallel (1:length(PHI)) Φ_update!(PHI,IC,P,tau)
-            USE_GPU && copy!(PHIH.data, PHI.data)
-            # ONE band list per stage, shared by both bodies and by each
-            # body's two sweeps -- so the `n^3` membership scan runs ONCE here
-            # where it used to run FOUR times (2 bodies x 2 sweeps). The band
-            # depends only on `Φ`, which was just refreshed above, so there is
-            # exactly one correct list for this stage.
-            bnd = mortar_band(P, PHIH, max_boundary_width(OPI))
-            fbc = mortar_find_boundary_cache(OPI, P, PHIH, bnd)
-            m3 = mortar_rebuild(sh.s3.mortar, OPI, P, PHIH,
-                                excision_center(tau,P,1), GEOM, 1; band=bnd, fbcache=fbc)
-            m4 = sh.s4.mortar === nothing ? nothing :
-                 mortar_rebuild(sh.s4.mortar, OPI, P, PHIH,
-                                excision_center(tau,P,2), GEOM, 2; band=bnd, fbcache=fbc)
-            # ONE call for both bodies: the reset that clears stale ratios would
-            # otherwise clobber the other body's slots, which share these arrays.
-            upload_mortar_tau!((m3, m4), UB, UBH)
-            # Host-only, so swapping the bundle costs a NamedTuple and touches no
-            # kernel argument -- which is why it is a bundle.
-            (s1=sh.s1, s2=sh.s2,
-             s3=(O=sh.s3.O, g=sh.s3.g, donor=sh.s3.donor, mortar=m3, W=sh.s3.W),
-             s4=(O=sh.s4.O, g=sh.s4.g, donor=sh.s4.donor, mortar=m4, W=sh.s4.W),
-             rebuild=sh.rebuild)
-        end
-    end
-    # ⚠ ONLY :stage AND :frozen. The step-based cadences (:step, :step_mid)
-    # and `mortar_rebuild_every` are retired: the level set moves at EVERY
-    # stage, so a mortar rebuilt once per step lags it and contributes an
-    # O(ht) = O(h) donor error that caps the coupled scheme at FIRST order --
-    # measured, fresh transfer 2.96 against one-step-stale 1.00. The cadence is
-    # not a tuning knob.
-    #
-    # `:frozen` is kept because it is the kernels-only CONTROL that separates
-    # serial host work from GPU work.
-    @smart_assert mortar_cadence in (:stage, :frozen) """
-        mortar_cadence=$mortar_cadence is not :stage (the default, and the only
-        cadence whose lag matches the excision) or :frozen (the Phase-10
-        kernels-only control)."""
-    mortar_moves = mortar3 !== nothing && params.R_orbit > 0 &&
-                   mortar_cadence !== :frozen
-    mortar_moves && mortar_cadence === :stage &&
-        (shells = (s1=shells.s1, s2=shells.s2, s3=shells.s3, s4=shells.s4,
-                   rebuild=rebuild_mortars_at))
-
     # Time loop
     for it in iterator
 
@@ -1771,7 +1502,6 @@ function _solve_impl(prob::WaveProblem, op::Union{AbstractSpatialOperator,WaveOp
         if mod(it,noutsave)==0 || it==nt
 
             if do_error
-                # The legacy finite-radius Cauchy buffer remains excluded.
                 # A hyperboloidal layer is part of the compact physical
                 # domain and is included, including its scri plane.
                 if excise
@@ -2051,41 +1781,3 @@ function _solve_impl(prob::WaveProblem, op::Union{AbstractSpatialOperator,WaveOp
         scri_error_result)
 
 end
-
-"""
-    run_simulation(res=1; kwargs...) -> WaveResult
-
-Run the default setup: two orbiting scalar charges with excision, using `DP94` and `RK205`.
-
-`res` from 1 to 6 selects the resolution, `n` from 81 to 181. These are large runs.
-
-The initial condition, model, operators and integrator can be replaced with the keywords
-`ic`, `model`, `op` (cube), `op_outer` (outer patches) and `alg`. Many keywords of
-[`WaveProblem`](@ref) and [`solve`](@ref) are accepted too. Use `solve` directly for full
-control.
-"""
-run_simulation(res::Integer=default_res(); visualize::Bool=false, tmax::Float64=default_tmax(),
-    ic::AbstractInitialCondition=BinaryScalarChargeIC(),
-    model::AbstractWaveModel=VacuumWave(),
-    op::AbstractSpatialOperator=Asymmetric(DP94()),
-    op_outer::AbstractSpatialOperator=OuterDirectionalOperator(radial=Asymmetric(DP94()), transverse=Asymmetric(DP94())),
-    alg::AbstractRKAlgorithm=RK205(),
-    l::Float64=100.0, Rout::Union{Float64,Nothing}=nothing,
-    outer_layers::Bool=false, hyperboloidal_layer::Bool=false,
-    layer::Union{Nothing,HyperboloidalLayerSpec}=nothing,
-    scri_diagnostics::Union{Nothing,ScriDiagnosticSpec}=nothing,
-    interaction_diagnostics::Union{Nothing,InteractionDiagnosticSpec}=nothing,
-    slice_charge_diagnostics::Union{Nothing,SliceChargeDiagnosticSpec}=nothing,
-    Rout2::Union{Float64,Nothing}=nothing,
-    excise::Bool=true, n::Union{Int,Nothing}=nothing,
-    nr::Union{Int,Nothing}=nothing, nr2::Union{Int,Nothing}=nothing,
-    CFL::Float64=0.5) =
-    solve(WaveProblem(ic; model=model, l=l, Rout=Rout, tmax=tmax),
-    WaveOperator(op, op_outer),
-    alg;
-    res=res, n=n, nr=nr, nr2=nr2, CFL=CFL, visualize=visualize,
-    excise=excise, outer_layers=outer_layers,
-    hyperboloidal_layer=hyperboloidal_layer, layer=layer,
-    scri_diagnostics=scri_diagnostics,
-    interaction_diagnostics=interaction_diagnostics,
-    slice_charge_diagnostics=slice_charge_diagnostics, Rout2=Rout2)

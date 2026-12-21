@@ -16,7 +16,7 @@ struct VacuumWave <: AbstractWaveModel end
 """
     CompositeWaveModel(first, second)
 
-The sum of two models, for example an incoming wave and a scatterer. Nest it to add more.
+The sum of two models, for example two incoming waves. Nest it to add more.
 """
 struct CompositeWaveModel{A<:AbstractWaveModel,B<:AbstractWaveModel} <:
        AbstractWaveModel
@@ -71,10 +71,8 @@ supports_potential_state(model::CompositeWaveModel) =
 
 """Host-side geometry/parameter checks for a concrete wave model."""
 model_safety_checks(::AbstractWaveModel,initial_data,params,op) = nothing
-composite_model_safety_checks(::Any) = nothing
 function model_safety_checks(model::CompositeWaveModel,initial_data,params,op)
     model_safety_checks(model.first,initial_data,params,op)
     model_safety_checks(model.second,initial_data,params,op)
-    composite_model_safety_checks(model)
     return nothing
 end

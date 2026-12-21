@@ -16,8 +16,8 @@
 #
 # Shell 3 also needs no cube-face blend: both of its radial ends are spheres, so
 # `F = sqrt(1+pt^2+qt^2)` is the constant sphere normalization throughout -- the
-# same simplification `cube_to_sphere_face_point2` already makes, for the same
-# reason.
+# same simplification the aligned layer's `hyperboloidal_layer_face_point` makes,
+# for the same reason.
 #
 # ---------------------------------------------------------------------------
 # THE FEASIBILITY CONDITION -- MEASURE `max_sum`, NEVER AN ARC LENGTH
@@ -50,7 +50,7 @@
 
 # Per-face direction literals, indexed rather than branched on, so the six
 # blocks do not produce divergent control flow across GPU threads. Identical
-# tiling to `cube_to_sphere_face_point2` -- shell 3 must agree with the rest of
+# tiling to `cube_to_sphere_face_point` -- shell 3 must agree with the rest of
 # the codebase about which block is which.
 @inline function _inner_shell_dirs(pt, qt)
     one_ = one(pt)
@@ -91,12 +91,11 @@ a per-shell `h`.
     x,y,z = _inner_shell_dirs(pt,qt)[block]
 
     # Constant sphere normalization: both radial ends are spheres, so there is
-    # no cube-to-sphere blend to carry (cf. cube_to_sphere_face_point2).
+    # no cube-to-sphere blend to carry (cf. cube_to_sphere_face_point).
     F = sqrt(1+pt^2+qt^2)
 
     # SVector, not a tuple and not `[x,y,z]`: ForwardDiff.jacobian requires an
-    # array return (cube_to_sphere_face_point2 uses a heap-allocated Vector for
-    # this), and an SVector satisfies it without allocating -- which also keeps
+    # array return, and an SVector satisfies it without allocating -- which also keeps
     # the map safe to call from a kernel if it ever becomes reachable from one.
     return SVector(center[1],center[2],center[3]) .+ SVector(x,y,z).*(r/F)
 
@@ -124,7 +123,7 @@ end
 
 Local Jacobian columns `(Xs,Xp,Xq) = d(x,y,z)/d(s,p,q)` of shell 3's map at
 grid point `inds`, via `ForwardDiff.jacobian` over `inner_shell_face_point`.
-Mirrors `outer_Jacobian2`.
+Mirrors `outer_Jacobian`.
 
 `center` enters the map as a pure translation, so it does not appear in the
 Jacobian at all -- it is taken here only so this stays a drop-in analog of the
@@ -561,9 +560,7 @@ function inner_shell_safety_checks(ic, params, op)
     bw = max_boundary_width(op)
 
     # The shell's OUTER surface is coupled to the CARTESIAN CUT SURFACE, which
-    # only exists under excision. Without it the mortar has no A side at all --
-    # `mortar_cut_points` would return an empty list and the interface would
-    # silently impose nothing.
+    # only exists under excision.
     # (`params.excise` rather than a bare unpacked name: SmartAsserts cannot
     # expand a lone Symbol as its expression.)
     @smart_assert params.excise "inner_shell=true requires excise=true: the interface's other side IS the Cartesian cut surface"
@@ -579,36 +576,26 @@ function inner_shell_safety_checks(ic, params, op)
     # Overset coupling (src/domain/overlap.jl): the cube's sphere sits inside
     # the shell, and its crossings read the shell only through the interface
     # donors, so the cut surface must be the interface condition.
-    if params.shell_overlap
-        @smart_assert excision_bc(ic) isa InterfaceExcisionBC "shell_glue=:overlap delivers the shell's state to the cube's crossings as interface donors; the IC's excision_bc must be InterfaceExcisionBC, got $(typeof(excision_bc(ic)))"
-        overlap_safety_checks(params, op)
-    end
+    @smart_assert excision_bc(ic) isa InterfaceExcisionBC "an inner shell gives its state to the cube's crossings as interface donors, so the initial condition's excision_bc must be InterfaceExcisionBC, got $(typeof(excision_bc(ic))); for the built-in initial conditions pass shell_interface=true"
+    overlap_safety_checks(params, op)
 
     # The CARTESIAN cut surface must clear the cube seam by the stencil-reach
     # margin of excision_safety_checks: along a grid line, the cut's embedded
     # closure and the face's SBP closure (bw points each) need interior between.
+    # The cut is the cube's sphere r_exc = R3_out − shell_gap·h, INSIDE the
+    # shell, not R3_out. The binary IC asserts the same r_exc margin
+    # (excision_safety_checks); it is repeated here so every IC gets it.
     margin = (2*bw+3)*h
-    if params.shell_overlap
-        # Overlap (2026-11-11): the cut is the cube's sphere r_exc = R3_out −
-        # shell_gap·h, INSIDE the shell, not R3_out -- the R3_out form below is
-        # the mortar's, where the two coincide, and it over-constrained the
-        # overlap by shell_gap cells (it refused DP94 at collar 10/3, n = 131).
-        # The binary IC asserts the same r_exc margin (excision_safety_checks);
-        # it is repeated here so every IC gets it.
-        @unpack r_exc = params
-        @smart_assert l/2 - (R_orbit + r_exc) >= margin "the cube's cut sphere r_exc=$r_exc leaves $(l/2-(R_orbit+r_exc)) to the cube seam, below the stencil margin $margin"
-        # What reaches past R3_out is the ring's cube interpolation
-        # (`shell_overlap_update!`): a (deg+1)^3 window that extends deg cells
-        # outward from the ring node, √3 that diagonally.
-        # It must lie inside the cube, so the window is never clamped against
-        # the face. One more cell of slack.
-        deg = overlap_degree(op)
-        reach = (sqrt(3)*deg + 1)*h
-        @smart_assert l/2 - (R_orbit + R3_out) >= reach "the shell's outer ring R3_out=$R3_out leaves $(l/2-(R_orbit+R3_out)) to the cube face, below its interpolation reach $reach"
-    else
-        # Mortar: the cut surface IS R3_out.
-        @smart_assert l/2 - (R_orbit + R3_out) >= margin "shell 3's interface radius R3_out=$R3_out leaves $(l/2-(R_orbit+R3_out)) to the cube seam, below the stencil margin $margin"
-    end
+    @unpack r_exc = params
+    @smart_assert l/2 - (R_orbit + r_exc) >= margin "the cube's cut sphere r_exc=$r_exc leaves $(l/2-(R_orbit+r_exc)) to the cube seam, below the stencil margin $margin"
+    # What reaches past R3_out is the ring's cube interpolation
+    # (`shell_overlap_update!`): a (deg+1)^3 window that extends deg cells
+    # outward from the ring node, √3 that diagonally. It must lie inside the
+    # cube, so the window is never clamped against the face. One more cell of
+    # slack.
+    deg = overlap_degree(op)
+    ring_reach = (sqrt(3)*deg + 1)*h
+    @smart_assert l/2 - (R_orbit + R3_out) >= ring_reach "the shell's outer ring R3_out=$R3_out leaves $(l/2-(R_orbit+R3_out)) to the cube face, below its interpolation reach $ring_reach"
 
     # Transfer (iii) fills everything the SHELL covers, down to `R3_in`, and
     # returns Zero inside it -- so it can no longer extrapolate past the inner
@@ -627,7 +614,7 @@ function inner_shell_safety_checks(ic, params, op)
     # and a cell up to one more cell deep can be revealed within the step (see
     # its docstring). The shell must cover that much or those reads fall below
     # `R3_in` and take Zero. DERIVED from the operator, never calibrated to a
-    # ladder -- the same rule as `fill_degree`/`glue_degree`. (It was
+    # ladder -- the same rule as `fill_degree`. (It was
     # `max_boundary_width(op)*h`, the closure width, which is not a depth.)
     #
     # It BINDS at the coarsest rung, not the finest: the thickness is fixed in
@@ -645,7 +632,7 @@ function inner_shell_safety_checks(ic, params, op)
     # allocators' sizing, the shell loop, the donor slot layout -- reads the
     # Params field and not the geometry.
     @smart_assert params.n_shells == inner_shell_count(excision_geometry(ic)) "n_shells=$(params.n_shells) but excision_geometry(ic)=$(excision_geometry(ic)) implies $(inner_shell_count(excision_geometry(ic)))"
-    @smart_assert params.n_crossings >= 2*params.n_shells "n_crossings=$(params.n_crossings) cannot hold $(params.n_shells) bodies' crossings: a line meets each sphere twice, and mortar_donor_slot gives body b slots $(2)b-1:2b"
+    @smart_assert params.n_crossings >= 2*params.n_shells "n_crossings=$(params.n_crossings) cannot hold $(params.n_shells) bodies' crossings: a line meets each sphere twice, and overlap_slot gives body b slots $(2)b-1:2b"
 
     # A spherical annulus cannot wrap a harmonic-mean lobe: at the production
     # R_out/R_orbit the lobes are strongly distorted and nowhere near
@@ -654,15 +641,7 @@ function inner_shell_safety_checks(ic, params, op)
     @smart_assert !(excision_geometry(ic) isa HarmonicMeanLobes) "excision_geometry is HarmonicMeanLobes, which a spherical shell cannot wrap -- use TwoSpheres with inner_shell=true"
 
     # A shell rigidly wrapping a MOVING body carries the grid velocity as a
-    # SHIFT inside the divergence flux (`shell_shift_state`, src/core/rhs.jl),
-    # and the COUPLED case is now reachable too: `mortar_rebuild` re-derives the
-    # cut set, the A-side moment fit and the index map once per step, on the
-    # same cadence `Φ_update!` refreshes the level set, so the transfer never
-    # reads a crossing the surface has left. See solve()'s time loop.
-    #
-    # What the rebuild does NOT do is re-derive `L`. The glue space is sized
-    # once; see `mortar_rebuild`'s docstring for why re-deriving it mid-run
-    # would step the transfer's rank.
+    # SHIFT inside the divergence flux (`shell_shift_state`, src/core/rhs.jl).
 
     return nothing
 
@@ -674,13 +653,10 @@ end
 #
 # The third of the three transfers, and the only one that does NOT
 # enter the energy estimate: it fills the Cartesian band inside `R3_out`, which
-# is an injection rather than a penalty. That is why it may be a local tensor
-# interpolation while the two surface transfers need a mortar -- and why the
-# mortar finding must NOT be generalized to it. E42 measured the precedent
-# directly: degree-3 local interpolation of interior data from a NON-ALIGNED
-# auxiliary grid reproduced the exact-interior ladder to 3-4% at every
-# resolution (rate 3.35 against 3.37), which is the closest thing in this
-# project to a working precedent for a fill.
+# is an injection rather than a penalty. A measured precedent: degree-3 local
+# interpolation of interior data from a NON-ALIGNED auxiliary grid reproduced
+# the exact-interior ladder to 3-4% at every resolution (rate 3.35 against
+# 3.37).
 #
 # ⚠ **THE STENCIL DELIBERATELY STAYS INSIDE ONE BLOCK.** An earlier design
 # called for a ring halo so the window could cross a cubed-sphere seam. It is

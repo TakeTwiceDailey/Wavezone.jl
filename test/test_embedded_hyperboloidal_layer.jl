@@ -13,7 +13,8 @@ function initialized_exact_embedded_layer(n; tau=0.0, onset=90.0, scri=120.0)
     )
     op = Wavezone.Asymmetric(Wavezone.DP52())
     alg = Wavezone.RK53()
-    Us,Os,geom,Φ,Os2,geom2,Os3,geom3,Ubar = Wavezone.CPU_allocations(alg,params)
+    regs = Wavezone.CPU_allocations(alg,params)
+    Us,Os,geom,Φ = regs
     ic = Wavezone.OutgoingDipolePulseIC(
         Amp=1.0e4,r0=105.0,width=35.0,direction=(1,2,3))
 
@@ -43,7 +44,7 @@ function initialized_exact_embedded_layer(n; tau=0.0, onset=90.0, scri=120.0)
         Os[1][inds...] = Wavezone.hyperboloidal_fU(ic,xmu,C)
     end
 
-    return params,op,ic,Us,Os,geom,Φ,Os2,geom2,Os3,geom3,Ubar
+    return params,op,ic,Us,Os,geom,Φ,Wavezone.shell_bundle(regs)
 end
 
 @testset "Embedded stationary hyperboloidal layer" begin
@@ -96,7 +97,7 @@ end
         @test Af.h_shell1_cfl != legacy(Af)              # a fixed slope does move it
     end
 
-    p,op,ic,Us,Os,geom,Φ,Os2,geom2,Os3,geom3,Ubar = initialized_exact_embedded_layer(17)
+    p,op,ic,Us,Os,geom,Φ,shells = initialized_exact_embedded_layer(17)
 
     @testset "R=90, S=120 pointwise geometry and profile" begin
         @test p.hyperboloidal_layer
@@ -209,7 +210,7 @@ end
 
     @testset "finite semidiscrete transformed RHS through scri" begin
         Wavezone.total_rhs_update!(
-            Wavezone.WaveOperator(op),ic,Us,Os,geom,Φ,p,0.0,Os2,geom2,Os3,geom3,Ubar)
+            Wavezone.WaveOperator(op),Wavezone.VacuumWave(),ic,Us,shells,Φ,p,0.0)
 
         Hf = Os[end]
         @test all(U -> all(isfinite,Tuple(U)),Hf)

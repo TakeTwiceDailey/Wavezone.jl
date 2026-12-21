@@ -309,9 +309,6 @@ charges scatter or absorb it.  Moreover, `BinaryScalarChargeIC` with
 the unknown total scattered field does not have corresponding exact excision
 data.  It must therefore not be used as the production scattering problem.
 
-The intended next-stage problem combines `IncomingMultipoleInjector` with a
-Cartesian binary response/absorption model through `CompositeWaveModel` and
-runs with `excise=false`.  That model, rather than the incident-wave
-construction, supplies the physical interaction.  The annulus should enclose
-the complete binary interaction region with a comfortable buffer while still
-satisfying `r_out < l/2`.
+Use `BinaryScatteringIC` for scattering off a binary. It evolves only the
+scattered field, and applies an absorbing boundary condition for the total field
+on the surfaces of the two bodies.

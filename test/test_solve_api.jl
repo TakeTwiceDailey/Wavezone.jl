@@ -1,27 +1,27 @@
 # API / integration smoke tests -- confirms the dispatch surface
-# (WaveProblem/solve/WaveResult/run_simulation) actually works, at small
+# (WaveProblem/solve/WaveResult) actually works, at small
 # resolution, on the CPU/Threads backend (test/LocalPreferences.toml pins
 # backend="CPU").
 #
-# Every solve()/run_simulation() call below pins an explicit, short tmax
-# rather than relying on either function's own default -- those defaults are
+# Every solve() call below pins an explicit, short tmax
+# rather than relying on the default -- that default is
 # tuned for real production runs (long enough to be scientifically
 # meaningful) and can change independently of what a smoke test needs.
 const TEST_TMAX = 1.0
 
 @testset "solve() API smoke tests" begin
 
-    @testset "run_simulation back-compat default path" begin
-        # run_simulation doesn't expose outdir/save -- it uses solve()'s
-        # defaults (save=true, relative "3D_wave_data"/"frame_output"), so
-        # clean up the real files/dirs it leaves behind under test/.
-        result = Wavezone.run_simulation(1; tmax=TEST_TMAX)
+    @testset "a moving binary at a preset resolution, saved to disk" begin
+        outdir = mktempdir()
+        result = Wavezone.solve(
+            Wavezone.WaveProblem(Wavezone.BinaryScalarChargeIC(); tmax=TEST_TMAX),
+            Wavezone.Asymmetric(Wavezone.DP94()), Wavezone.RK205();
+            res=1, CFL=0.5, outdir=outdir)
         @test result isa Wavezone.WaveResult
         @test isfinite(result.final_L2_error)
         @test isfinite(result.final_Linf_error)
         @test isfinite(result.t_final)
-        rm("3D_wave_data"; force=true, recursive=true)
-        rm("frame_output"; force=true, recursive=true)
+        @test any(endswith(".h5"), readdir(outdir))
     end
 
     @testset "solve() across operator/algorithm families" begin
@@ -95,6 +95,34 @@ const TEST_TMAX = 1.0
         # work as an operator.
         prob = Wavezone.WaveProblem(Wavezone.PlaneWaveIC(); tmax=TEST_TMAX)
         @test_throws MethodError Wavezone.solve(prob, Wavezone.DP52(), Wavezone.RK53(); n=32, CFL=0.3, save=false, excise=false)
+    end
+
+    # These used to die with a BoundsError in the crossing search: the static
+    # sphere was not checked at all, and the moving one only after the initial
+    # data had already read past the edge of the grid.
+    @testset "a grid too coarse for the excised region is refused by name" begin
+        function refusal(op, ic=Wavezone.PlaneWaveIC(); kw...)
+            try
+                Wavezone.solve(Wavezone.WaveProblem(ic; l=100.0, tmax=TEST_TMAX, Rout=150.0),
+                               Wavezone.Asymmetric(op), Wavezone.RK53(); CFL=0.3, save=false, kw...)
+                return ""
+            catch err
+                return sprint(showerror, err)
+            end
+        end
+
+        static = refusal(Wavezone.DP94(); n=41)
+        @test occursin("too coarse for this excised sphere", static)
+        moving = refusal(Wavezone.DP52(); n=41, R_orbit=20.0)
+        @test occursin("too coarse for this excised sphere", moving)
+        @test occursin("reaches the cube face", refusal(Wavezone.DP52(); n=41, r_exc=60.0))
+        @test occursin("below the stencil margin",
+                       refusal(Wavezone.DP52(), Wavezone.BinaryScalarChargeIC(m=0.0); n=33))
+
+        # The suggested n is enough.
+        n_ok = parse(Int, match(r"Use n >= (\d+)", static)[1])
+        @test n_ok > 41
+        @test refusal(Wavezone.DP94(); n=n_ok) == ""
     end
 
 end

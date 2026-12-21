@@ -19,7 +19,7 @@ _load_config() = isfile(CONFIG_PATH) ? TOML.parsefile(CONFIG_PATH) : Dict{String
 "default_tmax() -> Float64: `tmax` keyword default, from WaveConfig.toml's `tmax` (falls back to 20.0)."
 default_tmax() = Float64(get(_load_config(), "tmax", 20.0))
 
-"default_res() -> Int: `res` keyword default for `run_simulation`, from WaveConfig.toml's `res` (falls back to 1)."
+"default_res() -> Int: `res` keyword default for `solve`, from WaveConfig.toml's `res` (falls back to 1)."
 default_res()  = Int(get(_load_config(), "res", 1))
 
 "default_mass() -> Float64: Klein-Gordon mass default, shared by `solve(...; m=...)` and `PlaneWaveIC`/`BinaryScalarChargeIC`'s own `m`, from WaveConfig.toml's `mass` (falls back to 0.0)."

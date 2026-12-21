@@ -5,12 +5,12 @@
   </picture>
 </p>
 
-# Wavezone.jl
+# Introduction
 
 Wavezone.jl evolves scalar and electromagnetic waves in three dimensions with
-high-order finite differences, on CPUs and NVIDIA GPUs. Bodies can be excised
-from the grid and can move, and a hyperboloidal layer carries the radiation to
-future null infinity, where it is measured directly.
+high-order finite differences on CPUs and GPUs via **[ParallelStencil.jl](https://github.com/omlins/ParallelStencil.jl)**. Moving boundaries can be excised
+from the grid in the near zone and a hyperboloidal layer carries the radiation to
+future null infinity in the wave zone, where it is measured directly.
 
 **[Read the documentation](https://taketwicedailey.github.io/Wavezone.jl/dev/)**
 for installation, tutorials, the numerical methods and the API.

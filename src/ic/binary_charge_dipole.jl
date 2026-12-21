@@ -70,7 +70,6 @@ supports_excision_boundary(::BinaryChargeDipoleIC,mass) = iszero(mass)
 @inline crossing_velocity(ic::BinaryChargeDipoleIC,xcross,t,params,cart) =
     crossing_velocity(ic.orbit,xcross,t,params,cart)
 @inline excision_geometry(ic::BinaryChargeDipoleIC) = excision_geometry(ic.orbit)
-@inline normalized_level_set(ic::BinaryChargeDipoleIC) = normalized_level_set(ic.orbit)
 @inline interior_fill(ic::BinaryChargeDipoleIC) = interior_fill(ic.orbit)
 @inline excision_bc(ic::BinaryChargeDipoleIC) = excision_bc(ic.orbit)
 @inline inner_shell_bc(ic::BinaryChargeDipoleIC) = ic.inner_bc

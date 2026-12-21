@@ -184,22 +184,24 @@ end
 # Scalar ℓ = 1 dipole.
 
 """
-    RegularScalarDipole(profile; r_switch=0.5*scale, quadrature=16)
+    RegularScalarDipole(profile)
 
-The everywhere-regular scalar `ℓ = 1`, `m = ±1` free solution (arXiv:2612.12985
-Eq. regular-dipole),
+A scalar dipole wave that comes in, passes through the centre and leaves again, for
+[`BinaryScatteringIC`](@ref). It is an exact solution that is finite everywhere:
 
-    ψ_inc = Re[Y_1m R_1],   R_1 = (F'(v) + F'(u))/r - (F(v) - F(u))/r²,
+```math
+\\psi = \\mathrm{Re}\\left[Y_{1m}\\left(\\frac{F'(v)+F'(u)}{r} - \\frac{F(v)-F(u)}{r^2}\\right)\\right],
+\\qquad v = t+r, \\quad u = t-r .
+```
 
-with `F` the complex envelope of `profile` (an `IncomingMultipolePulseIC` or
-`IncomingMultipoleToneBurstIC` with `ℓ = 1`). Its incoming half is the
-advanced dipole of `profile` itself; the outgoing half is the same pulse after
-it has passed through the center. Its radiation field on scri is
-`Re[Y_1m F'(u)]`.
+`profile` gives the complex pulse shape ``F``: a [`PolynomialPulseIC`](@ref),
+[`IncomingMultipolePulseIC`](@ref) or [`IncomingMultipoleToneBurstIC`](@ref) with `ell=1` and
+`m=1` or `m=-1`. The incoming half of the wave is the one that `profile` describes, so
+[`incoming_profile_energy`](@ref)`(profile)` is its energy.
 
-`r_switch` places the change from the closed form to quadrature; the default
-is half the envelope's length scale, well inside the region where the closed
-form loses accuracy.
+Close to the centre the formula loses accuracy, and an integral form is used instead. The
+keywords `r_switch` and `quadrature=16` set the radius of the change and the number of
+integration points.
 """
 struct RegularScalarDipole{P<:AbstractIncomingMultipoleIC,N} <: AbstractIncidentWave
     profile::P
@@ -240,19 +242,20 @@ end
 # Electromagnetic dipoles from the regular Hertz potential.
 
 """
-    RegularHertzDipole(profile; parity=:electric, r_switch=0.5*scale, quadrature=16)
+    RegularHertzDipole(profile; parity=:electric)
 
-The everywhere-regular electric- or magnetic-parity `ℓ = 1` dipole of the
-4-potential (arXiv:2612.12985 Eqs. regular-hertz, hertz-dipoles): with the regular
-Hertz potential `h = (G(v) - G(u))/r` and `p_m = (x̂ + i m ŷ)/√2`, the
-covector potentials (real parts taken) are
+An electromagnetic dipole wave that comes in, passes through the centre and leaves again, for
+[`BinaryScatteringIC`](@ref). `parity` is `:electric` or `:magnetic`.
 
-    magnetic:  a_t = 0,          a⃗ = ∇h × p_m,
-    electric:  a_t = p_m·∇h,     a⃗ = p_m ∂_t h,
+It is an exact solution that is finite everywhere. With ``h = (G(t+r)-G(t-r))/r``, the complex
+pulse shape ``G`` of `profile`, and ``p_m = (\\hat x + i m\\hat y)/\\sqrt 2``, the 4-potential is the
+real part of
 
-the same as `IncomingPotentialDipoleInjector`'s with its advanced `f(t+r)/r`
-replaced by the regular `h`. Both satisfy the Lorenz condition identically
-(`H = 0`) and are exchanged by the duality rotation.
+- magnetic: ``a_t = 0`` and ``\\vec a = \\nabla h\\times p_m``
+- electric: ``a_t = p_m\\cdot\\nabla h`` and ``\\vec a = p_m\\,\\partial_t h``
+
+Both satisfy the Lorenz gauge condition. `profile` and the keywords `r_switch` and `quadrature`
+are as in [`RegularScalarDipole`](@ref).
 """
 struct RegularHertzDipole{P<:AbstractIncomingMultipoleIC,N} <: AbstractIncidentWave
     profile::P

@@ -199,7 +199,7 @@ end
 
 function make_outer_block2(O2,ic,block,params,t)
 
-    @unpack n, nr2, hyperboloidal_layer = params
+    @unpack n, nr2 = params
 
     X = zeros(nr2, n)
     Y = zeros(nr2, n)
@@ -223,28 +223,23 @@ function make_outer_block2(O2,ic,block,params,t)
 
         inds = (block,ri,pqi...)
 
-        x,y,z = hyperboloidal_layer ? hyperboloidal_layer_face_point(params,inds) : cube_to_sphere_face_point2(params,inds)
+        x,y,z = hyperboloidal_layer_face_point(params,inds)
         xμ = @Vec [t,x,y,z]
         X[ri,ind] = x
         Y[ri,ind] = y
-        if hyperboloidal_layer
-            C = hyperboloidal_coefficients(params,hyperboloidal_layer_radius(params,ri))
-            plot_values[ri,ind] = fψ(O2[inds...])-fψ(hyperboloidal_fU(ic,xμ,C))
-        else
-            plot_values[ri,ind] = fψ(O2[inds...])-fψ(fU(ic,xμ))
-        end
+        C = hyperboloidal_coefficients(params,hyperboloidal_layer_radius(params,ri))
+        plot_values[ri,ind] = fψ(O2[inds...])-fψ(hyperboloidal_fU(ic,xμ,C))
 
     end
 
     return X, Y, plot_values
 end
 
-# Actual evolved scalar on a shell-2 equatorial slice. For a hyperboloidal
-# layer this is the regular conformal field u; for the legacy Cauchy buffer it
-# is the physical field ψ. No reference solution is evaluated here.
+# Actual evolved scalar on a shell-2 equatorial slice: the regular conformal
+# field u of the aligned layer. No reference solution is evaluated here.
 function make_outer_block2(O2,block,params)
 
-    @unpack n, nr2, hyperboloidal_layer = params
+    @unpack n, nr2 = params
 
     X = zeros(nr2, n)
     Y = zeros(nr2, n)
@@ -259,9 +254,7 @@ function make_outer_block2(O2,block,params)
         end
 
         inds = (block,ri,pqi...)
-        x,y,_ = hyperboloidal_layer ?
-            hyperboloidal_layer_face_point(params,inds) :
-            cube_to_sphere_face_point2(params,inds)
+        x,y,_ = hyperboloidal_layer_face_point(params,inds)
         X[ri,ind] = x
         Y[ri,ind] = y
         plot_values[ri,ind] = fψ(O2[inds...])
@@ -318,7 +311,7 @@ end
     make_binary_hyperboloidal_frame(O,U,Phi,ic,params,t,O2)
 
 Single-view visualization of the actual compact radiation amplitude `rho*u`
-for the massless binary problem. Unlike the legacy two-panel diagnostic,
+for the massless binary problem. Unlike the two-panel diagnostic,
 this shows the entire small compact domain at useful scale and does not
 subtract the exact solution.
 """
@@ -395,11 +388,6 @@ end
 # Host-only helpers for annotating scattering frames. The model remains a
 # compact isbits tree in evolution kernels; visualization flattens just the
 # components whose spatial support is useful to display.
-_visual_absorbers(::AbstractWaveModel) = ()
-_visual_absorbers(model::OrbitingBinaryAbsorber) = (model,)
-_visual_absorbers(model::CompositeWaveModel) =
-    (_visual_absorbers(model.first)...,_visual_absorbers(model.second)...)
-
 _visual_injectors(::AbstractWaveModel) = ()
 _visual_injectors(model::IncomingMultipoleInjector) = (model,)
 _visual_injectors(model::CompositeWaveModel) =
@@ -414,21 +402,6 @@ function annotate_scattering_supports!(axes,model,t)
                    overdraw=true)
         end
     end
-    for absorber in _visual_absorbers(model)
-        centers = absorber_centers(absorber,t)
-        for ax in axes, center in centers
-            cx,cy = center[1],center[2]
-            lines!(ax,cx .+ absorber.outer_radius*cos.(θ),
-                   cy .+ absorber.outer_radius*sin.(θ);
-                   linewidth=1.5,color=:grey5,overdraw=true)
-            lines!(ax,cx .+ absorber.core_radius*cos.(θ),
-                   cy .+ absorber.core_radius*sin.(θ);
-                   linewidth=0.8,linestyle=:dot,color=:grey5,
-                   overdraw=true)
-            scatter!(ax,[cx],[cy];markersize=6,color=:grey5,
-                     overdraw=true)
-        end
-    end
     return nothing
 end
 
@@ -437,16 +410,11 @@ end
 
 Draw each body-fitted inner shell's equatorial footprint: its INNER surface at
 `R3_in` (the body -- an absorber, or the transparent exact condition) dashed,
-and its OUTER surface at `R3_out` (the non-conforming seam to the Cartesian
+and its OUTER surface at `R3_out` (the overset seam to the Cartesian
 grid) solid, centred on that body at time `t`.
 
-`R3_out` coincides with the excision level set's zero contour, which the caller
-already draws from `Φ` -- deliberately not deduplicated. The two are computed by
-completely different routes (an analytic radius here, the evolved level-set
-array there), so drawing both means a disagreement between the geometry the
-shell was built with and the surface the cube actually cut is VISIBLE in the
-animation rather than silently averaged away. They should sit exactly on top of
-each other; if they ever do not, that is the picture worth having.
+The cube's cut sphere, which the caller already draws from `Φ`, lies
+`shell_gap` cells inside `R3_out`.
 
 A no-op without a shell, so every existing frame is unchanged.
 """

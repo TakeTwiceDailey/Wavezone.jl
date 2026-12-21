@@ -157,10 +157,8 @@ Base.@propagate_inbounds @inline zero_interpolation(::Asymmetric{K}, ϕ, inds, d
 
 """
     boundary_order(op) -> Int
-    glue_degree(op)    -> Int
 
-The operator's BOUNDARY CLOSURE order `p`, and the polynomial degree of an
-interface glue space matched to it.
+The operator's BOUNDARY CLOSURE order `p`.
 
 **Derived, never tuned.** `p = boundary_width / 2` holds for every kernel in the
 family, and agrees with the `DP_<interior>-<boundary>` naming independently:
@@ -172,38 +170,16 @@ family, and agrees with the `DP_<interior>-<boundary>` naming independently:
 Two independent sources agreeing is why this is a derivation rather than a table
 to maintain: a kernel whose width and name disagreed would be caught by
 `test_operators.jl` rather than silently mis-sizing the interface.
-
-## Why the glue is `p - 1` and must not exceed it
-
-A projection onto degree-`d` polynomials is `(d+1)`-order accurate, so matching
-the closure's order `p` means `d = p - 1`. Going higher is not conservative --
-it is actively harmful. Kozdon & Wilcox's accuracy condition (2.5) `MA = Mn` is
-a statement about Gram matrices, whose entries are PRODUCTS of basis functions,
-i.e. degree `2d`. A diagonal SBP norm of a degree-`p` operator is a quadrature
-of degree `2p - 1` (Hicken & Zingg 2013), so
-
-    2d = 2p - 2    against    q = 2p - 1
-
-fits for every `p`, with exactly one degree to spare. Ask for more and the
-quadratures must be dragged off themselves to agree, which shows up as the
-per-node penalty rescaling collapsing: the previous sampling-based rule put
-`L = 10..18` into production, i.e. `2L = 20..36` moment conditions against rules
-exact to 3, and measured `tau` down to 0.380 on the binary ladder and to
--0.092 on DP84, where the mortar could not be built at all.
 """
 boundary_order(op::AbstractSpatialOperator) = boundary_width(op) ÷ 2
 boundary_order(k::SpatialOperatorKernel)    = boundary_width(k)  ÷ 2
-
-glue_degree(op) = boundary_order(op) - 1
 
 """
     fill_degree(op) -> Int
 
 Lagrange degree for the shell -> cube volume fill (transfer iii).
 
-Unlike `glue_degree` this is NOT simply `p - 1`, because the two transfers are
-consumed differently: **the surface transfer feeds a PENALTY, the volume fill
-feeds a STENCIL.** `region_alpha_min(op)` is documented as the read floor -- the
+**The surface transfer feeds a PENALTY, the volume fill feeds a STENCIL.** `region_alpha_min(op)` is documented as the read floor -- the
 deepest cell an active point's closure can see -- so filled cells are read, and
 a fill error `eps` enters a derivative as `eps/h`. Matching the closure's own
 `O(h^p)` truncation then wants interpolation order `p + 1`, i.e. degree `p`.
@@ -423,43 +399,34 @@ Base.@propagate_inbounds @inline function SAT_in(op, ic, Ux, Uy, Uz, params, int
     # "αl always names the larger-coordinate crossing". The invalid side is
     # already zeroed by sat_zero_range_l/r, so both are read unconditionally
     # and no branch is needed.
-    #
-    # `Rx/Ry/Rz` are the per-crossing penalty rescalings, read with exactly the
-    # same index arithmetic and identically 1 unless a moment-fitted mortar has
-    # written them. They cannot be hoisted outside the call the way the shell
-    # side's are: `SAT_line` sums BOTH crossings of a line, and the two carry
-    # different ratios.
-    Dx, Dy, Dz = Ubar.U
-    Rx, Ry, Rz = Ubar.tau
+    Dx, Dy, Dz = Ubar
     geom = excision_geometry(ic)
-    dx = donor_pair(geom, Dx, Rx, yi, zi, opx, params, αlx, αrx, sidx, inds, (1,0,0), t)
-    dy = donor_pair(geom, Dy, Ry, xi, zi, opy, params, αly, αry, sidy, inds, (0,1,0), t)
-    dz = donor_pair(geom, Dz, Rz, xi, yi, opz, params, αlz, αrz, sidz, inds, (0,0,1), t)
+    dx = donor_pair(geom, Dx, yi, zi, opx, params, αlx, αrx, sidx, inds, (1,0,0), t)
+    dy = donor_pair(geom, Dy, xi, zi, opy, params, αly, αry, sidy, inds, (0,1,0), t)
+    dz = donor_pair(geom, Dz, xi, yi, opz, params, αlz, αrz, sidz, inds, (0,0,1), t)
     sum((
         SAT_line(opx, ic, Ux, params, (αlx,αrx), sidx, inds, (1,0,0), t,
-                 dx[1], dx[2], dx[3], dx[4]),                               # X
+                 dx[1], dx[2]),                               # X
         SAT_line(opy, ic, Uy, params, (αly,αry), sidy, inds, (0,1,0), t,
-                 dy[1], dy[2], dy[3], dy[4]),                               # Y
+                 dy[1], dy[2]),                               # Y
         SAT_line(opz, ic, Uz, params, (αlz,αrz), sidz, inds, (0,0,1), t,
-                 dz[1], dz[2], dz[3], dz[4])                                # Z
+                 dz[1], dz[2])                                # Z
     ))
 end
 
 """
-    donor_pair(geom, D, R, i1, i2, opa, params, αl, αr, sid, inds, cart, t)
+    donor_pair(geom, D, i1, i2, opa, params, αl, αr, sid, inds, cart, t)
 
-This band point's two donor states and their penalty rescalings, `(Udl, Udr,
-rl, rr)`, for one axis family.
+This band point's two donor states, `(Udl, Udr)`, for one axis family.
 
-**One sphere is the identity on the old expression** -- slots 2 and 1, read
-unconditionally, with the invalid side already zeroed by `sat_zero_range_l/r`.
+**One sphere** reads slots 2 and 1 unconditionally, with the invalid side
+already zeroed by `sat_zero_range_l/r`.
 
-**Two spheres need the body**, because a line can meet both and the four
-crossings share only two `sgn` labels; `mortar_donor_slot` gives body 1 slots
-1:2 and body 2 slots 3:4. The body is resolved from each CROSSING's own
-position rather than the band point's, reconstructed here by exactly the
-expression `SAT_line` uses for the same crossing -- one formula, so the two
-cannot disagree about which sphere a donor belongs to.
+**Two spheres need the body**, because a line can meet both; `overlap_slot`
+gives body 1 slots 1:2 and body 2 slots 3:4. The body is resolved from each
+CROSSING's own position rather than the band point's, reconstructed here by
+exactly the expression `SAT_line` uses for the same crossing -- one formula, so
+the two cannot disagree about which sphere a donor belongs to.
 
 **All four slots are read and the body enters as a COEFFICIENT** (src/backend.jl
 rule 6: do not vary the per-point array-read shape, vary only the coefficients
@@ -471,15 +438,15 @@ The weight cannot become `NaN` even where a side has no crossing and `α` is
 `Inf` or `NaN`: it is the result of a COMPARISON, so it is 0 or 1 whatever the
 positions are, and the penalty it scales is zeroed by the closure range anyway.
 """
-Base.@propagate_inbounds @inline donor_pair(::OneSphere, D, R, i1, i2, opa, params,
+Base.@propagate_inbounds @inline donor_pair(::OneSphere, D, i1, i2, opa, params,
                                             αl, αr, sid, inds, cart, t) =
-    (D[2,i1,i2], D[1,i1,i2], R[2,i1,i2], R[1,i1,i2])
+    (D[2,i1,i2], D[1,i1,i2])
 
-Base.@propagate_inbounds @inline donor_pair(::HarmonicMeanLobes, D, R, i1, i2, opa, params,
+Base.@propagate_inbounds @inline donor_pair(::HarmonicMeanLobes, D, i1, i2, opa, params,
                                             αl, αr, sid, inds, cart, t) =
-    (D[2,i1,i2], D[1,i1,i2], R[2,i1,i2], R[1,i1,i2])
+    (D[2,i1,i2], D[1,i1,i2])
 
-Base.@propagate_inbounds @inline function donor_pair(::TwoSpheres, D, R, i1, i2, opa, params,
+Base.@propagate_inbounds @inline function donor_pair(::TwoSpheres, D, i1, i2, opa, params,
                                                      αl, αr, sid, inds, cart, t)
     @unpack h, l = params
     x, y, z = coord(inds, h, l)
@@ -489,13 +456,11 @@ Base.@propagate_inbounds @inline function donor_pair(::TwoSpheres, D, R, i1, i2,
     wl = _body1_weight(xl, c)
     wr = _body1_weight(xr, c)
     (wl*D[2,i1,i2] + (1-wl)*D[4,i1,i2],
-     wr*D[1,i1,i2] + (1-wr)*D[3,i1,i2],
-     wl*R[2,i1,i2] + (1-wl)*R[4,i1,i2],
-     wr*R[1,i1,i2] + (1-wr)*R[3,i1,i2])
+     wr*D[1,i1,i2] + (1-wr)*D[3,i1,i2])
 end
 
 # 1 when the point belongs to body 1, 0 when it belongs to body 2. Same
-# partition as `nearest_body`/`_cut_body`, written as a weight so it can
+# partition as `nearest_body`, written as a weight so it can
 # multiply a fixed read.
 @inline function _body1_weight(p, c)
     r1 = (p[1]-c[1])^2 + (p[2]-c[2])^2 + (p[3]-c[3])^2
@@ -786,27 +751,6 @@ Base.@propagate_inbounds @generated function _slice_axis(op, U, Uxyz, nl, nr, i,
     quote
         off = offsets_table(op)
         sid = stencil_id(i, nl, nr, $b)
-        (xi, yi, zi) = inds
-        (Uxyz, $(elems...))
-    end
-end
-
-"""
-    _slice_axis_sid(op, U, Uxyz, sid, inds, ::Val{axis})
-
-As `_slice_axis`, but with the closure row `sid` given rather than derived from
-the segment bounds. The mortar's crossing gather fixes `sid` at setup (see
-`mortar_index_map`), so the window is known before the kernel runs and the two
-integers `nl`/`nr` need not be carried onto the device.
-"""
-Base.@propagate_inbounds @generated function _slice_axis_sid(op, U, Uxyz, sid, inds, ::Val{axis}) where axis
-    opi = op.instance
-    N = stencil_width(opi) - 1
-    elems = ntuple(k -> axis == 1 ? :(U[xi+off[sid,$k],yi,zi]) :
-                         axis == 2 ? :(U[xi,yi+off[sid,$k],zi]) :
-                                     :(U[xi,yi,zi+off[sid,$k]]), N)
-    quote
-        off = offsets_table(op)
         (xi, yi, zi) = inds
         (Uxyz, $(elems...))
     end

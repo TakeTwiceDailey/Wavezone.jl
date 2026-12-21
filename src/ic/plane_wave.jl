@@ -30,11 +30,6 @@ struct PlaneWaveIC <: AbstractInitialCondition
     k0y::Data.Number
     k0z::Data.Number
     m::Data.Number
-    # Validation switch: fill the excised interior by extrapolation from the
-    # exterior instead of from this IC's own exact `fU`. Qualifying that fill
-    # on a problem whose interior *is* known analytically is the whole point
-    # -- a sharp absorbing surface has no `fU` to check against. Defaults to
-    # false, so ordinary runs are untouched.
     # Validation switch: make the excision surface perfectly absorbing
     # (OutflowExcisionBC) rather than transparent. With this on the evolution
     # is no longer the plane wave -- `fU` stays the initial and incident data,
@@ -48,13 +43,6 @@ struct PlaneWaveIC <: AbstractInitialCondition
     # Ignored unless absorbing_boundary is set.
     absorber_Z::Data.Number
     absorber_Ω::Data.Number
-    # Validation switch, the same idea as BinaryScalarChargeIC's field of the
-    # same name: relax the outer radial boundary toward `Zero` (no incoming
-    # characteristic, i.e. non-reflecting) instead of toward the exact plane
-    # wave. The absorbing-surface energy test needs this -- a plane wave fed
-    # in from outside injects energy forever, and there is no monotonicity
-    # left to check. Defaults to true, the exact condition.
-    exact_outer_bc::Bool
     # Make the EXCISION surface a two-sided SBP-SAT interface to the
     # body-fitted inner shell (InterfaceExcisionBC) instead of a boundary
     # condition. Requires `inner_shell=true`, which is where the donor data
@@ -85,9 +73,9 @@ has_reference_solution(::VacuumWave,ic::PlaneWaveIC,mass) = ic.m == mass
 supports_excision_boundary(::PlaneWaveIC) = true
 supports_finite_outer_boundary(ic::PlaneWaveIC,mass) = ic.m == mass
 supports_excision_boundary(ic::PlaneWaveIC,mass) = ic.m == mass
-PlaneWaveIC(; Amp=one(Data.Number), k0x=Data.Number(3//250), k0y=Data.Number(3//250), k0z=Data.Number(3//250), m=default_mass(), absorbing_boundary=false, absorber_Z=one(Data.Number), absorber_Ω=zero(Data.Number), exact_outer_bc=true, shell_interface=false, shell_interior=false, two_spheres=false) =
+PlaneWaveIC(; Amp=one(Data.Number), k0x=Data.Number(3//250), k0y=Data.Number(3//250), k0z=Data.Number(3//250), m=default_mass(), absorbing_boundary=false, absorber_Z=one(Data.Number), absorber_Ω=zero(Data.Number), shell_interface=false, shell_interior=false, two_spheres=false) =
     PlaneWaveIC(Amp,k0x,k0y,k0z,m,Bool(absorbing_boundary),
-                Data.Number(absorber_Z),Data.Number(absorber_Ω),Bool(exact_outer_bc),
+                Data.Number(absorber_Z),Data.Number(absorber_Ω),
                 Bool(shell_interface),Bool(shell_interior),Bool(two_spheres))
 
 # The level set and everything keyed to it. A Bool FIELD rather than a type
@@ -138,8 +126,6 @@ PlaneWaveIC(; Amp=one(Data.Number), k0x=Data.Number(3//250), k0y=Data.Number(3//
 @inline inner_shell_bc(ic::PlaneWaveIC) =
     ic.absorbing_boundary ? AbsorbingExcisionBC(Z=ic.absorber_Z,Ω=ic.absorber_Ω) :
                             ExactExcisionBC()
-
-@inline outer_bc_fU(ic::PlaneWaveIC, xμ) = ic.exact_outer_bc ? fU(ic, xμ) : Zero
 
 @inline ω0(ic::PlaneWaveIC) = sqrt(ic.k0x^2+ic.k0y^2+ic.k0z^2+(ic.m/TWO_PI)^2)
 

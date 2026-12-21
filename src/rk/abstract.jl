@@ -223,21 +223,6 @@ function time_step!(alg::ThreeSStarRK{N}, Us, shells, Φ, params, t, op, model, 
 
         t_stage = t + alg.cs[i]*ht
 
-        # MOVING MORTAR, `:stage` cadence. The excision's own geometry already
-        # moves per stage -- `total_rhs_update!` calls `Φ_update!(Φ,ic,params,
-        # t_stage)` -- so a mortar held fixed across the step is the COARSER
-        # cadence and contributes an O(ht) = O(h) donor error that caps the
-        # coupled scheme at FIRST order. Measured: fresh transfer order 2.96,
-        # one-step-stale 1.00. `solve()` installs this callback only for
-        # `mortar_cadence = :stage` on a run whose bodies actually move, so for
-        # every other configuration the field is `nothing`, the branch folds,
-        # and the emitted launches are unchanged.
-        #
-        # Only the mortar is swapped; `Os`, `Os2`, `Os3` and `shells.s4.O` are
-        # the same arrays throughout, so the `apply_stage!` calls below still
-        # act on what the destructuring above named.
-        shells.rebuild === nothing || (shells = shells.rebuild(shells, t_stage))
-
         total_rhs_update!(op, model, ic, Us, shells, Φ, params, t_stage)
 
         apply_stage!(alg, Us, ht, i)
@@ -354,21 +339,6 @@ function time_step!(alg::TwoSStarRK{N}, Us, shells, Φ, params, t, op, model, ic
 
         t_stage = t + alg.cs[i]*ht
 
-        # MOVING MORTAR, `:stage` cadence. The excision's own geometry already
-        # moves per stage -- `total_rhs_update!` calls `Φ_update!(Φ,ic,params,
-        # t_stage)` -- so a mortar held fixed across the step is the COARSER
-        # cadence and contributes an O(ht) = O(h) donor error that caps the
-        # coupled scheme at FIRST order. Measured: fresh transfer order 2.96,
-        # one-step-stale 1.00. `solve()` installs this callback only for
-        # `mortar_cadence = :stage` on a run whose bodies actually move, so for
-        # every other configuration the field is `nothing`, the branch folds,
-        # and the emitted launches are unchanged.
-        #
-        # Only the mortar is swapped; `Os`, `Os2`, `Os3` and `shells.s4.O` are
-        # the same arrays throughout, so the `apply_stage!` calls below still
-        # act on what the destructuring above named.
-        shells.rebuild === nothing || (shells = shells.rebuild(shells, t_stage))
-
         total_rhs_update!(op, model, ic, Us, shells, Φ, params, t_stage)
 
         γ1, γ2, β = alg.coeffs.γ1s[i], alg.coeffs.γ2s[i], alg.coeffs.βs[i]
@@ -388,35 +358,6 @@ function time_step!(alg::TwoSStarRK{N}, Us, shells, Φ, params, t, op, model, ic
 
     return
 end
-
-# Flat-signature forwarders: repack the two shells into the host-only bundle
-# `(s1=(O=,g=), s2=(O=,g=))`. Kept so external callers need no change, and so a
-# third shell appends to the bundle instead of growing every signature (this
-# would otherwise have reached 14 arguments).
-#
-# `mortar=nothing`: the interface bundle is host-only and sized from a cut
-# set that only exists once `Phi` is realized, so it cannot be a flat argument
-# here. `solve.jl` builds the bundle itself and calls the bundle form directly;
-# every caller of THESE methods runs with `inner_shell=false`, where the field
-# is never read.
-#
-# `s4` ALIASES `s3` here, and that is safe for exactly the same reason: these
-# forwarders serve callers with one body (`n_shells == 1`), where the shell
-# loop runs once and `fill_shell` returns entry 1 without comparing distances,
-# so the second entry is never read. It is a real array rather than `nothing`
-# so the bundle's TYPE does not depend on the body count.
-time_step!(alg::ThreeSStarRK,Us,Os,Λgeom,Φ,params,t,op,model,ic,Os2,Λgeom2,Os3,Λgeom3,Ubar) =
-    time_step!(alg,Us,(s1=(O=Os,g=Λgeom),s2=(O=Os2,g=Λgeom2),s3=(O=Os3,g=Λgeom3,donor=Ubar,mortar=nothing),
-                       s4=(O=Os3,g=Λgeom3,donor=Ubar,mortar=nothing),rebuild=nothing),Φ,params,t,op,model,ic)
-time_step!(alg::TwoSStarRK,Us,Os,Λgeom,Φ,params,t,op,model,ic,Os2,Λgeom2,Os3,Λgeom3,Ubar) =
-    time_step!(alg,Us,(s1=(O=Os,g=Λgeom),s2=(O=Os2,g=Λgeom2),s3=(O=Os3,g=Λgeom3,donor=Ubar,mortar=nothing),
-                       s4=(O=Os3,g=Λgeom3,donor=Ubar,mortar=nothing),rebuild=nothing),Φ,params,t,op,model,ic)
-
-# Compatibility methods for external callers of the pre-model stepping API.
-time_step!(alg::ThreeSStarRK,Us,Os,Λgeom,Φ,params,t,op,ic,Os2,Λgeom2,Os3,Λgeom3,Ubar) =
-    time_step!(alg,Us,Os,Λgeom,Φ,params,t,op,VacuumWave(),ic,Os2,Λgeom2,Os3,Λgeom3,Ubar)
-time_step!(alg::TwoSStarRK,Us,Os,Λgeom,Φ,params,t,op,ic,Os2,Λgeom2,Os3,Λgeom3,Ubar) =
-    time_step!(alg,Us,Os,Λgeom,Φ,params,t,op,VacuumWave(),ic,Os2,Λgeom2,Os3,Λgeom3,Ubar)
 
 # See ThreeSStarRK's time_step_with_rhs! above for why this exists.
 function time_step_with_rhs!(alg::TwoSStarRK{N}, Ss, ht, t, rhs_fn) where N

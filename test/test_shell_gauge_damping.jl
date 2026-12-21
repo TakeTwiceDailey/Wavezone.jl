@@ -60,9 +60,9 @@ const WG = Wavezone
                 WG.BinaryChargeDipoleIC(q=1.0,μ=2.0,two_spheres=true,shell_interface=true,
                                         shell_interior=true,γ0=γ0);
                 l=100.0,tmax=4.0,Rout=150.0),WG.Asymmetric(WG.DP52()),WG.RK53();
-            n=n,CFL=0.3,excise=true,outer_layers=false,save=false,inner_shell=true,
+            n=n,CFL=0.3,excise=true,save=false,inner_shell=true,
             R3_in=4.0,R3_out=4.0+8.1*100/(n-1),nr3=10,na3=na3(n),max_cfl_penalty=99.0,
-            shell_glue=:overlap,return_state=true)
+            return_state=true)
         shellC(r) = maximum(abs(WG.gauge_constraint(u,0.0)) for O in (r.state.O3,r.state.O4) for u in O)
         r0, r1 = run(0.0,81), run(1.0,81)
         # The exact solution has C = 0, so damping leaves the error essentially unchanged...

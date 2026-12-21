@@ -6,7 +6,7 @@ Diagnostics are requested with keywords of [`solve`](@ref) and returned as field
 | Keyword | Specification | Result field | Measures |
 |:--|:--|:--|:--|
 | `scri_diagnostics` | [`ScriDiagnosticSpec`](@ref) | `radiation` | scalar radiation at null infinity |
-| `interaction_diagnostics` | [`InteractionDiagnosticSpec`](@ref) | `interaction` | work of sources and absorbers in the cube |
+| `interaction_diagnostics` | [`InteractionDiagnosticSpec`](@ref) | `interaction` | work of an incoming-wave source in the cube |
 | `slice_charge_diagnostics` | [`SliceChargeDiagnosticSpec`](@ref) | `slice_charges` | energy and angular momentum on a time slice |
 | `absorber_flux_diagnostics` | [`AbsorberFluxDiagnosticSpec`](@ref) | `absorber_flux` | flux through absorbing excision surfaces |
 | `layer_energy_diagnostics` | [`LayerEnergyDiagnosticSpec`](@ref) | `layer_energy` | energy budget and constraints with a layer |
@@ -57,14 +57,16 @@ For a system that rotates with angular velocity ``\Omega``, pass `rotation_rate`
 
 ## Closing an energy budget
 
-Energy that enters through a source must be in the field, absorbed, or radiated. Three diagnostics
-together check this for a scattering problem: `interaction` for the work done in the cube,
-`slice_charges` for what is still on the grid, and `radiation` for what has left. Use the same
-`every` and `rotation_rate` for all three. How well the budget closes measures the quality of a run,
-also when no exact solution is known. `docs/binary_scattering.md` in the repository derives the
-balance.
+Energy that enters through a source must be in the field, absorbed, or radiated. Four diagnostics
+together check this: `interaction` for the work of the source, `absorber_flux` for the loss at
+absorbing surfaces, `slice_charges` for what is still on the grid, and `radiation` for what has left.
+Use the same `every` and `rotation_rate` for all of them. How well the budget closes measures the
+quality of a run, also when no exact solution is known.
 
-`interaction_diagnostics` needs `excise=false`, because it integrates over the whole cube.
+`interaction_diagnostics` needs `excise=false`, because it integrates over the whole cube, and
+`absorber_flux_diagnostics` needs body-fitted shells. A run therefore uses one or the other.
+[Scattering off a binary](sources.md#Scattering-off-a-binary) has no source in the cube and uses
+the second.
 
 ## Electromagnetic fields
 

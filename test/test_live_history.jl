@@ -28,7 +28,7 @@ function live_case(em::Bool; tmax=3.0, history_prefix=nothing)
                         n=101, nr=41, CFL=0.8, save=false, compute_error=false,
                         layer=Wavezone.HyperboloidalLayerSpec(onset=90.0, scri=120.0, placement=Wavezone.EmbeddedLayer()),
                         excise=true, inner_shell=true, R3_in=8.8, R3_out=16.9, nr3=10, na3=12,
-                        max_cfl_penalty=99.0, shell_glue=:overlap,
+                        max_cfl_penalty=99.0,
                         absorber_flux_diagnostics=Wavezone.AbsorberFluxDiagnosticSpec(every=4, rotation_rate=0.0),
                         diag..., hist...)
 end

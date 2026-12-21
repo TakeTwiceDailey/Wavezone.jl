@@ -102,8 +102,8 @@ invariant at the top of this file.
     SqrtDetMetric3 = CPUCellArray{Data.Number}(undef, 6, nr3_alloc, na3_alloc, na3_alloc)
     Λgeom3 = (Λ=Λ3, Λi=Λi3, SqrtDetMetric=SqrtDetMetric3)
 
-    # Donor states at the Cartesian cut points, for the non-conforming
-    # interface (InterfaceExcisionBC). Three arrays, one per axis family,
+    # Donor states at the Cartesian cut points, for the overset
+    # coupling (InterfaceExcisionBC). Three arrays, one per axis family,
     # indexed (crossing, transverse, transverse).
     #
     # Allocated FULL SIZE even when unused, unlike the shell registers'
@@ -116,18 +116,9 @@ invariant at the top of this file.
     #
     # `n_crossings` is a parameter, NOT the literal 2: a line meets the
     # two-sphere geometry up to 4 times.
-    #
-    # `tau` rides alongside in the SAME shape and is read with the SAME index
-    # arithmetic: the per-crossing penalty rescaling the moment fit requires
-    # (`w_fit/w_nat`) is per-crossing, and the two crossings on a line have
-    # DIFFERENT ratios -- so unlike the shell side, it cannot be applied as one
-    # scalar outside the penalty. Ones, so an unfitted or shell-less run is
-    # bit-identically unaffected.
     ncr = params.n_crossings
-    Ubar = (U   = ntuple(_ -> CPUCellArray{S}(undef, ncr, n, n), 3),
-            tau = ntuple(_ -> CPUCellArray{Data.Number}(undef, ncr, n, n), 3))
-    for D in Ubar.U, i in eachindex(D); D[i] = zero(S); end
-    for R in Ubar.tau, i in eachindex(R); R[i] = one(Data.Number); end
+    Ubar = ntuple(_ -> CPUCellArray{S}(undef, ncr, n, n), 3)
+    for D in Ubar, i in eachindex(D); D[i] = zero(S); end
 
     # Shell 4 -- the SECOND body-fitted shell, for the two-sphere geometry.
     # Same shape, same extents, same placeholder idiom; the two shells are the
@@ -236,8 +227,8 @@ invariant at the top of this file.
     Λgeom3     = (Λ=Λ3,     Λi=Λi3,     SqrtDetMetric=SqrtDetMetric3)
     Λgeom3_CPU = (Λ=Λ3_CPU, Λi=Λi3_CPU, SqrtDetMetric=SqrtDetMetric3_CPU)
 
-    # Donor states at the Cartesian cut points, for the non-conforming
-    # interface (InterfaceExcisionBC). Three arrays, one per axis family,
+    # Donor states at the Cartesian cut points, for the overset
+    # coupling (InterfaceExcisionBC). Three arrays, one per axis family,
     # indexed (crossing, transverse, transverse).
     #
     # Allocated FULL SIZE even when unused, unlike the shell registers'
@@ -250,18 +241,11 @@ invariant at the top of this file.
     #
     # `n_crossings` is a parameter, NOT the literal 2: a line meets the
     # two-sphere geometry up to 4 times.
-    # See CPU_allocations for why `tau` rides alongside in the same shape.
     ncr = params.n_crossings
-    Ubar     = (U   = ntuple(_ -> CuCellArray{S}(undef, ncr, n, n), 3),
-                tau = ntuple(_ -> CuCellArray{Data.Number}(undef, ncr, n, n), 3))
-    Ubar_CPU = (U   = ntuple(_ -> CPUCellArray{S}(undef, ncr, n, n), 3),
-                tau = ntuple(_ -> CPUCellArray{Data.Number}(undef, ncr, n, n), 3))
-    for D in Ubar_CPU.U,   i in eachindex(D); D[i] = zero(S); end
-    for R in Ubar_CPU.tau, i in eachindex(R); R[i] = one(Data.Number); end
-    for k in 1:3
-        copy!(Ubar.U[k].data,   Ubar_CPU.U[k].data)
-        copy!(Ubar.tau[k].data, Ubar_CPU.tau[k].data)
-    end
+    Ubar = ntuple(_ -> CuCellArray{S}(undef, ncr, n, n), 3)
+    zero_donors = CPUCellArray{S}(undef, ncr, n, n)
+    for i in eachindex(zero_donors); zero_donors[i] = zero(S); end
+    for D in Ubar; copy!(D.data, zero_donors.data); end
 
     # Shell 4 -- the SECOND body-fitted shell. See the CPU allocator.
     # APPENDED, never inserted.
@@ -283,7 +267,21 @@ invariant at the top of this file.
             U_CPU=U_CPU, O_CPU=O_CPU, Λgeom_CPU=Λgeom_CPU, Φ_CPU=Φ_CPU,
             Os2=Os2, Λgeom2=Λgeom2, O2_CPU=O2_CPU, Λgeom2_CPU=Λgeom2_CPU,
             Os3=Os3, Λgeom3=Λgeom3, O3_CPU=O3_CPU, Λgeom3_CPU=Λgeom3_CPU,
-            Ubar=Ubar, Ubar_CPU=Ubar_CPU, Ws3=Ws3,
+            Ubar=Ubar, Ws3=Ws3,
             Os4=Os4, Λgeom4=Λgeom4, O4_CPU=O4_CPU, Λgeom4_CPU=Λgeom4_CPU, Ws4=Ws4)
 
 end
+
+"""
+    shell_bundle(r) -> NamedTuple
+
+The curvilinear blocks of the registers `r` (from `CPU_allocations` or
+`GPU_allocations`), grouped as `total_rhs_update!` and `time_step!` take them:
+state registers `O` and geometry `g` per shell, plus the donor arrays and the
+shifted-flux state `W` of the body-fitted shells `s3` and `s4`. A host-only
+value, never a kernel argument.
+"""
+shell_bundle(r) = (s1=(O=r.Os,  g=r.Λgeom),
+                   s2=(O=r.Os2, g=r.Λgeom2),
+                   s3=(O=r.Os3, g=r.Λgeom3, donor=r.Ubar, W=r.Ws3),
+                   s4=(O=r.Os4, g=r.Λgeom4, donor=r.Ubar, W=r.Ws4))

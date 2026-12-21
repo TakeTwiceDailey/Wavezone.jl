@@ -132,7 +132,7 @@ end
     hyperboloidal_outer_face_sync_kernel!(...)
 
 Two-sided characteristic SAT across one angular patch seam of the
-hyperboloidal layer. Unlike the legacy flat path, each side uses its actual
+hyperboloidal layer. Unlike the flat path, each side uses its actual
 p/q edge and the corresponding inverse-Jacobian normal.
 """
 @parallel_indices (ri,i1) function hyperboloidal_outer_face_sync_kernel!(op1,op2,Os,Λi,C,

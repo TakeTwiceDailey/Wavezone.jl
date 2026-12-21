@@ -2,9 +2,12 @@
 
 ## The blocks
 
-![A slice through the grid: a square Cartesian block with a circular hole in the middle, surrounded by curved patches.](../assets/mesh_blocks.svg)
+```@raw html
+<GridSchematic />
+```
 
-*A slice through the grid, with a sphere excised from the cube. Figure from [DaileySBP](@cite).*
+*A slice through the grid, with a sphere excised from the cube. The dots are the points that the cube
+and the patches share. The slice meets four of the six patches; the others lie above and below it.*
 
 The domain has 7 blocks: a Cartesian cube of side `l`, and six cubed-sphere patches that fill the
 space between the cube and a sphere. The patches share their boundary points with the cube and with
@@ -34,8 +37,13 @@ With `excise=true`, the default, and an initial condition without its own geomet
 sphere at the centre of the cube. Its radius is `r_exc`, by default `l/14`. `R_orbit` sets it on a
 circular orbit. Initial conditions for binaries bring their own geometry and motion.
 
-The region must stay well inside the cube, and it must be convex. It must also be resolved: too few
+The region must stay well inside the cube, and it must be convex. `solve` stops with an
+error that suggests a larger `n` if a sphere is too close to the cube face for the operator. It must also be resolved: too few
 points between two surfaces leave no room for the interior stencil.
+
+!!! note "Two bodies"
+    Excise a binary as two spheres, `two_spheres=true` in [`BinaryScalarChargeIC`](@ref). The code
+    also contains a single smooth surface with two lobes, which is not supported at the moment.
 
 ## Moving boundaries
 
@@ -68,5 +76,5 @@ boundary condition. The Cartesian grid is cut inside the shell, so the two overl
 its incoming data from the other by interpolation.
 
 Shells are enabled with `inner_shell=true` and an initial condition that supports them. The
-keywords `R3_in` and `R3_out` set the radii, and `shell_glue=:overlap` selects the overlapping
-coupling described here.
+keywords `R3_in` and `R3_out` set the radii, and `shell_gap` sets the
+width of the overlap in grid cells.

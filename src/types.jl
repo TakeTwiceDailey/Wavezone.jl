@@ -110,13 +110,13 @@ module-level globals.
 @with_kw struct Params
     n::Int64                                              # inner cube grid size
     nr::Int64         = n                                 # shell-1 radial extent
-    nr2::Int64        = nr                                # shell-2 radial extent (independent, but legacy-compatible by default)
+    nr2::Int64        = nr                                # shell-2 radial extent (independent)
     l::Data.Number;                                       # coordinate length of inner cube sides
     Rout::Data.Number = 3l                              # outer radius of simulation
     hyperboloidal_layer::Bool = false                     # evolve a stationary, characteristic-preserving hyperboloidal layer
     embedded_layer::Bool = false                          # place the coefficient onset inside shell 1 rather than on a shell-1/shell-2 seam
-    outer_layers::Bool = hyperboloidal_layer && !embedded_layer # allocate/evolve shell 2; embedded placement uses shell 1 itself
-    Rout2::Data.Number = 2Rout                            # outer radius of shell 2 -- only meaningful when outer_layers=true; harmless unused default otherwise
+    outer_layers::Bool = hyperboloidal_layer && !embedded_layer # allocate/evolve shell 2, the aligned layer; embedded placement uses shell 1 itself
+    Rout2::Data.Number = 2Rout                            # outer radius of the aligned layer's shell 2; unused otherwise
     Rlayer::Data.Number = Rout                            # coefficient-transition onset; independent of grid topology
     Rscri::Data.Number = Rout2                            # compact radius of future null infinity
     h::Data.Number    = l/(n-1)                           # coordinate grid spacing
@@ -176,14 +176,7 @@ module-level globals.
     # varies per rung, so R3_in would have drifted with it and moved the
     # domain boundary between resolutions.)
     R3_in::Data.Number  = zero(Data.Number)               # absorber radius: shell 3's inner surface, and the physical domain boundary
-    R3_out::Data.Number = zero(Data.Number)               # seam radius: shell 3's outer surface, and the Cartesian cut surface (unless shell_overlap)
-    # How the shell couples to the cube. false: the cube's cut surface IS the
-    # shell's outer surface (r_exc = R3_out), glued by the spherical-harmonic
-    # mortar. true: OVERSET grids -- the cube's sphere sits inside the shell
-    # (r_exc = R3_out - shell_gap*h, set in solve()), the shell's outer ring
-    # takes the cube's interpolated state and the cube's crossings the shell's
-    # (src/domain/overlap.jl).
-    shell_overlap::Bool = false
+    R3_out::Data.Number = zero(Data.Number)               # seam radius: shell 3's outer surface. The cube's cut sphere lies inside it, r_exc = R3_out - shell_gap*h (set in solve(); src/domain/overlap.jl)
     nr3::Int64        = 9                                 # shell-3 radial extent  -- set from inner_shell_geometry, not by hand
     na3::Int64        = 9                                 # shell-3 angular extent -- likewise
     max_cfl_penalty::Data.Number = Data.Number(1.5)       # budget for ht = min(cube,shell); the sized binary geometry costs 1.34 at its coarsest rung
@@ -203,23 +196,6 @@ module-level globals.
     # would report a mismatch. Zero by default, so the single orbiting sphere
     # is untouched.
     φ_orbit::Data.Number = zero(Data.Number)
-    # Isolated-shell validation configuration: impose the IC's own exact
-    # condition at shell 3's OUTER radial surface instead of the mortar
-    # interface. With the inner surface already carrying `SAT_inner`, this makes
-    # the shell a well-posed problem ON ITS OWN -- which is what let the
-    # co-moving advection term be evolved and measured (order 3.23) before the
-    # interface, and its per-stage mortar rebuild, existed.
-    #
-    # RETAINED DELIBERATELY as a regression harness (decided 2026-10-06), not
-    # because production uses it -- production never sets it. It is the only way
-    # to exercise the shell's bulk, its shift term and its inner absorber
-    # WITHOUT the mortar, so a regression in the shell alone can be separated
-    # from one in the transfer. The cleanup that removed the other shell
-    # switches kept this one for that reason.
-    #
-    # Defaults false, so no existing configuration changes; asserted
-    # incompatible with a live mortar.
-    shell_exact_outer::Bool = false
     # Boundary-localized constraint damping.
     # Each body carries a Gaussian ring on its distance d from the body centre,
     #   γ(x) = floor·(1 + (peak - 1)·Σ_k exp(-((d_k - damp_radius)/damp_width)²)),
@@ -411,8 +387,8 @@ const One = StateVector(1,1,1,1,1)
 Marker for the shape of the excised region, and hence how many inner shells
 exist. `OneSphere` is the v1 configuration and the simplest one;
 `TwoSpheres` (the moving binary, two shells, `phi = min(|x-c1|,|x-c2|) - R`)
-and `HarmonicMeanLobes` (the existing `2 r1 r2/(r1+r2)` level set, which a
-spherical annulus cannot wrap and which is therefore valid only with
+and `HarmonicMeanLobes` (the `2 r1 r2/(r1+r2)` level set, which a spherical
+annulus cannot wrap and which is therefore valid only with
 `inner_shell = false`) are declared here so the dispatch shape is fixed.
 """
 abstract type AbstractExcisionGeometry end
@@ -423,7 +399,13 @@ struct OneSphere <: AbstractExcisionGeometry end
 """Two excised spheres, one inner shell each. Requires the advection term (v2)."""
 struct TwoSpheres <: AbstractExcisionGeometry end
 
-"""The harmonic-mean two-lobe level set. Incompatible with `inner_shell=true`."""
+"""
+The harmonic-mean two-lobe level set. Incompatible with `inner_shell=true`.
+
+NOT SUPPORTED AT THE MOMENT: the code is kept for later work on merging bodies,
+but the published binary results all use `TwoSpheres`, and the lobes are not
+part of the validated scheme.
+"""
 struct HarmonicMeanLobes <: AbstractExcisionGeometry end
 
 """Number of inner shells implied by the excision geometry."""

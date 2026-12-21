@@ -110,7 +110,7 @@ function model_safety_checks(model::IncomingMultipoleInjector,
     # the two conditions that consult no analytic data at all. An
     # `AbsorbingExcisionBC` reads only the OUTGOING characteristic and the
     # surface's own impedance law; an `InterfaceExcisionBC` reads the shell's
-    # numerical solution across the mortar. Both are exactly what a scattering
+    # numerical solution across the overset interface. Both are exactly what a scattering
     # problem with no closed form needs. Stated as the property now, so a
     # configuration that acquires it is not refused for its name.
     @smart_assert !params.excise || !(excision_bc(initial_data) isa ExactExcisionBC) "incoming-wave injection cannot be combined with an EXACT excision boundary: prescribed data cannot include the unknown scattered field. Use an absorbing surface or the shell interface (absorbing_boundary / shell_interface), or excise=false"

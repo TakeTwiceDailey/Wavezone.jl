@@ -325,7 +325,7 @@ layer placements are supported:
 * embedded: shell 1 uses its pointwise hyperboloidal coefficients and shell
   2 is absent.
 
-The legacy finite-radius second Cauchy shell is also included.  When
+When
 `params.excise` is true, the Cartesian norm uses the same fractional
 embedded-boundary `Halpha` weights as the error norm and omits points inside
 the excision surface.

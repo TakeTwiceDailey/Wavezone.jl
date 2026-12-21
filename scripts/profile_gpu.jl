@@ -42,9 +42,8 @@ function _profile_total_rhs_update(op, alg, n, CFL, m, nrep, excise)
     wop = op isa WaveOperator ? op : WaveOperator(op)
     ic = PlaneWaveIC()
 
-    Us, Os, Λgeom, Φ, U_CPU, O_CPU, Λgeom_CPU, Φ_CPU,
-        Os2, Λgeom2, O2_CPU, Λgeom2_CPU,
-        Os3, Λgeom3, O3_CPU, Λgeom3_CPU, Ubar, Ubar_CPU = GPU_allocations(alg, params)
+    regs = GPU_allocations(alg, params)
+    Us, Φ, shells = regs.Us, regs.Φ, shell_bundle(regs)
     t_stage = 0.0
 
     # Φ (the excision level-set field) drives inner_rhs_update!'s
@@ -58,7 +57,7 @@ function _profile_total_rhs_update(op, alg, n, CFL, m, nrep, excise)
 
     # Warm up / compile first, so the profiled trace isn't dominated by
     # one-time kernel compilation.
-    total_rhs_update!(wop, ic, Us, Os, Λgeom, Φ, params, t_stage, Os2, Λgeom2, Os3, Λgeom3, Ubar)
+    total_rhs_update!(wop, VacuumWave(), ic, Us, shells, Φ, params, t_stage)
     CUDA.synchronize()
 
     println("Profiling total_rhs_update! -- ", operator_name(wop.inner), " + ", rk_name(alg),
@@ -67,7 +66,7 @@ function _profile_total_rhs_update(op, alg, n, CFL, m, nrep, excise)
 
     result = CUDA.@profile begin
         for _ in 1:nrep
-            total_rhs_update!(wop, ic, Us, Os, Λgeom, Φ, params, t_stage, Os2, Λgeom2, Os3, Λgeom3, Ubar)
+            total_rhs_update!(wop, VacuumWave(), ic, Us, shells, Φ, params, t_stage)
         end
     end
     show(stdout, MIME"text/plain"(), result)

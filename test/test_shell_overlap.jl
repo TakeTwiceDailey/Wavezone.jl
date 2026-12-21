@@ -1,8 +1,8 @@
-# The overset (overlapping-grid) cube/shell coupling, `shell_glue=:overlap`
+# The overset (overlapping-grid) cube/shell coupling
 # (src/domain/overlap.jl). The cube's sphere sits
 # `shell_gap` cells inside the shell; each side interpolates the other's volume.
 #
-# As in test_shell_interface.jl, "it ran and stayed finite" cannot validate the
+# "It ran and stayed finite" cannot validate the
 # wiring: with exact data on both sides every path is near the exact solution.
 # So each transfer is measured against the analytic field at the place it is
 # delivered, each with a control that moves the data to the wrong place, and
@@ -22,8 +22,9 @@ function overlap_fixture(; n=61, l=100.0, R_in=8.0, gap=4)
     ic = WO.PlaneWaveIC(shell_interface=true, shell_interior=true)
     params = WO.Params(n=n, l=l, tmax=1.0, CFL=0.3, excise=true, r_exc=r,
                        R_orbit=0.0, outer_layers=false, inner_shell=true, nr=9,
-                       R3_in=R_in, R3_out=R_out, nr3=11, na3=13, shell_overlap=true)
-    Us,Os,geom,Φ,Os2,geom2,Os3,geom3,Ubar,Ws3 = WO.CPU_allocations(alg,params)
+                       R3_in=R_in, R3_out=R_out, nr3=11, na3=13)
+    regs = WO.CPU_allocations(alg,params)
+    Us,Os,geom,Φ,Os2,geom2,Os3,geom3,Ubar = regs
     for R in (Us...,Os...,Os2...,Os3...), i in eachindex(R)
         R[i] = WO.StateVector(0,0,0,0,0)
     end
@@ -31,8 +32,7 @@ function overlap_fixture(; n=61, l=100.0, R_in=8.0, gap=4)
     for zi in 1:n, yi in 1:n, xi in 1:n
         xs = WO.ThreeVector(WO.coord((xi,yi,zi),h,l))
         φ  = WO.φ_of(ic,xs,0.0,params)
-        gg = WO.normalized_level_set(ic) ? max(WO.level_set_grad_mag(ic,xs,0.0,params), 1/8) : 1.0
-        Φ[xi,yi,zi] = φ/(gg*h)
+        Φ[xi,yi,zi] = φ/h
     end
     for block in 1:6, ri in 1:params.nr3, pi_ in 1:params.na3, qi in 1:params.na3
         inds = (block,ri,pi_,qi)
@@ -53,9 +53,7 @@ function overlap_fixture(; n=61, l=100.0, R_in=8.0, gap=4)
         geom.Λi[inds...], geom.SqrtDetMetric[inds...] = WO.outer_geometry(Λxyz)
         Os[1][inds...] = WO.seed_fU(ic, WO.Tensorial.Vec(0.0,x,y,z))
     end
-    shells = (s1=(O=Os,  g=geom), s2=(O=Os2, g=geom2),
-              s3=(O=Os3, g=geom3, donor=Ubar, mortar=nothing, W=Ws3),
-              s4=(O=Os3, g=geom3, donor=Ubar, mortar=nothing, W=Ws3))
+    shells = WO.shell_bundle(regs)
     return (; op, wop, ic, params, Us, Φ, Os, Os3, geom3, shells, Ubar, h, l, r, R_in, R_out)
 end
 
@@ -81,7 +79,7 @@ end
         op = WO.Asymmetric(WO.DP52()); n = 61; l = 100.0; h = l/(n-1); R_in = 8.0
         mk(d) = WO.Params(n=n, l=l, tmax=1.0, CFL=0.3, excise=true, r_exc=R_in + d*h,
                           R_orbit=0.0, outer_layers=false, inner_shell=true, nr=9,
-                          R3_in=R_in, R3_out=R_in + (d + 4)*h, nr3=11, na3=13, shell_overlap=true)
+                          R3_in=R_in, R3_out=R_in + (d + 4)*h, nr3=11, na3=13)
         @test WO.overlap_safety_checks(mk(1.55), op) === nothing
         @test_throws Exception WO.overlap_safety_checks(mk(1.45), op)
     end
@@ -158,7 +156,7 @@ end
         op = WO.Asymmetric(WO.DP52()); n2 = 61; l2 = 100.0; h2 = l2/(n2-1); R_in = 8.0
         mkg(g) = WO.Params(n=n2, l=l2, tmax=1.0, CFL=0.3, excise=true, r_exc=R_in + 2*h2,
                            R_orbit=0.0, outer_layers=false, inner_shell=true, nr=9,
-                           R3_in=R_in, R3_out=R_in + (2 + g)*h2, nr3=11, na3=13, shell_overlap=true)
+                           R3_in=R_in, R3_out=R_in + (2 + g)*h2, nr3=11, na3=13)
         @test WO.overlap_safety_checks(mkg(1.8), op) === nothing
         @test_throws Exception WO.overlap_safety_checks(mkg(1.7), op)
     end
@@ -180,7 +178,7 @@ end
         # Each x-line's crossings, located analytically (independently of the
         # code's root finder): slot 1 is the lower, slot 2 the upper.
         n, h, l, r = f.params.n, f.h, f.l, f.r
-        Dx = f.Ubar.U[1]
+        Dx = f.Ubar[1]
         err = 0.0; swapped = 0.0; scale = 0.0; lines = 0
         for zi in 1:n, yi in 1:n
             y = (yi-1)*h - l/2; z = (zi-1)*h - l/2
@@ -226,36 +224,132 @@ end
 
     op = WO.Asymmetric(WO.DP52()); L = 100.0; n = 61; h = L/(n-1)
     R3o = 18.0; R3i = R3o - 8h - 0.1
-    run(glue; kw...) = WO.solve(WO.WaveProblem(WO.PlaneWaveIC(shell_interface=true, shell_interior=true);
+    run(; kw...) = WO.solve(WO.WaveProblem(WO.PlaneWaveIC(shell_interface=true, shell_interior=true);
                                               l=L, tmax=2.0, Rout=150.0), op, WO.RK53();
-                                n=n, CFL=0.3, excise=true, R_orbit=0.0, outer_layers=false, save=false,
+                                n=n, CFL=0.3, excise=true, R_orbit=0.0, save=false,
                                 inner_shell=true, R3_in=R3i, R3_out=R3o, nr3=11, na3=11,
-                                max_cfl_penalty=99.0, shell_glue=glue, kw...)
+                                max_cfl_penalty=99.0, kw...)
     refusal(f) = try f(); "" catch err sprint(showerror,err) end
 
     @testset "solve() runs the overset coupling" begin
-        ro = run(:overlap)
-        rm = run(:mortar; r_exc=R3o)
-        println("overset vs mortar (same shell), cube L2: ", ro.final_L2_error, " vs ", rm.final_L2_error)
+        ro = run()
+        println("overset coupling, cube L2: ", ro.final_L2_error, ", shell L2: ", ro.shell3_L2_error)
         @test isfinite(ro.final_L2_error) && 0 < ro.final_L2_error < 1e-3
+        # Not vacuous: an unevolved shell would sit at its exact seed, with error zero.
         @test isfinite(ro.shell3_L2_error) && 0 < ro.shell3_L2_error < 1e-2
-        @test ro.final_L2_error < 2*rm.final_L2_error
     end
 
-    @testset "the overset coupling is the default glue" begin
-        @test run(nothing).final_L2_error == run(:overlap).final_L2_error
+    @testset "two spheres, two shells" begin
+        # A second shell, 4 donor slots per line, and the body-selected fill.
+        n2 = 81; h2 = L/(n2-1)
+        r = WO.solve(WO.WaveProblem(WO.PlaneWaveIC(two_spheres=true, shell_interface=true, shell_interior=true);
+                                    l=L, tmax=1.0, Rout=150.0), op, WO.RK53();
+                     n=n2, CFL=0.3, excise=true, R_orbit=L/6, ω=0.0, save=false,
+                     inner_shell=true, R3_in=4.0, R3_out=4.0 + 8.1h2, nr3=11, na3=11, max_cfl_penalty=99.0)
+        @test isfinite(r.final_L2_error) && 0 < r.final_L2_error < 1e-2
+        @test isfinite(r.shell3_L2_error) && 0 < r.shell3_L2_error < 1e-1
     end
 
     @testset "refusals" begin
-        @test occursin("do not pass r_exc", refusal(() -> run(:overlap; r_exc=12.0)))
-        @test occursin("must be :mortar or :overlap", refusal(() -> run(:chimera)))
-        @test occursin("increase shell_gap", refusal(() -> run(:overlap; shell_gap=1)))
+        @test occursin("do not pass r_exc", refusal(() -> run(; r_exc=12.0)))
+        @test occursin("increase shell_gap", refusal(() -> run(; shell_gap=1)))
         # gap 7 leaves 1.06h of shell below the cube's sphere, under cube_read_depth = 1.5h.
         # (Gap 6 leaves 2.06h: refused under the old closure-width rule, bw = 4, accepted now.)
-        @test occursin("below the shell's R3_in", refusal(() -> run(:overlap; shell_gap=7)))
-        @test isfinite(run(:overlap; shell_gap=6).final_L2_error)
-        @test occursin("needs inner_shell=true",
-                       refusal(() -> WO.solve(WO.WaveProblem(WO.PlaneWaveIC(); l=L, tmax=1.0), op, WO.RK53();
-                                             n=n, excise=false, save=false, shell_glue=:overlap)))
+        @test occursin("below the shell's R3_in", refusal(() -> run(; shell_gap=7)))
+        @test isfinite(run(; shell_gap=6).final_L2_error)
+        @test occursin("needs R3_out",
+                       refusal(() -> WO.solve(WO.WaveProblem(WO.PlaneWaveIC(shell_interface=true, shell_interior=true);
+                                                             l=L, tmax=1.0), op, WO.RK53();
+                                             n=n, save=false, inner_shell=true, R3_in=R3i)))
+
+        base = (; n=61, l=L, tmax=1.0, CFL=0.3, R_orbit=0.0, R3_in=R3i, R3_out=R3o, r_exc=R3o - 4h, nr3=11, na3=11)
+        check(ic; kw...) = WO.inner_shell_safety_checks(ic, WO.Params(; base..., kw...), op)
+        both = WO.PlaneWaveIC(shell_interface=true, shell_interior=true)
+        @test check(both; excise=true, inner_shell=true) === nothing
+        # The interface's other side IS the Cartesian cut surface.
+        @test_throws Exception check(both; excise=false, inner_shell=true)
+        # The interface condition or the shell fill without a shell has no data source.
+        @test_throws Exception check(WO.PlaneWaveIC(shell_interface=true); excise=true, inner_shell=false)
+        @test_throws Exception check(WO.PlaneWaveIC(shell_interior=true); excise=true, inner_shell=false)
+        # A shell whose initial condition does not read it is not coupled to the cube.
+        @test occursin("shell_interface=true", refusal(() -> check(WO.PlaneWaveIC(); excise=true, inner_shell=true)))
+        # A shell thinner than the cube's reads would leave cells with no data.
+        @test_throws Exception check(both; excise=true, inner_shell=true, R3_in=R3o - 4.5h)
+    end
+
+    @testset "the shell's inner surface keeps the initial condition's own condition" begin
+        # It has no donor, so it must not inherit the interface condition.
+        @test WO.excision_bc(f.ic) isa WO.InterfaceExcisionBC
+        @test WO.inner_shell_bc(f.ic) isa WO.ExactExcisionBC
+        @test WO.inner_shell_bc(WO.PlaneWaveIC(shell_interface=true, absorbing_boundary=true)) isa WO.AbsorbingExcisionBC
+    end
+
+    @testset "the shell fills the excised band, and nothing deeper" begin
+        center = (0.0,0.0,0.0)
+        n, h, l = f.params.n, f.params.h, f.params.l
+        op = f.op
+        floor_ = min(WO.region_alpha_min(op), -0.5)   # half a cell, or as deep as a closure reads
+
+        # Interpolating the shell (seeded exact) at a band point must reproduce
+        # the exact field to the interpolation's own accuracy -- this is the
+        # quantity `excised_state(::ShellInterior, ...)` returns.
+        # The cut is geometric: the fill covers everything the SHELL covers, down
+        # to `R3_in`, and returns Zero only inside that, where the interpolation
+        # window would clamp and extrapolate past its own nodes.
+        worst = 0.0; nband = 0; ndeep = 0; nrecovered = 0
+        for zi in 1:n, yi in 1:n, xi in 1:n
+            φ = f.Φ[xi,yi,zi]
+            φ <= 0 || continue
+            x,y,z = WO.coord((xi,yi,zi),h,l)
+            # `O34`/`centers` are 2-TUPLES since the two-sphere geometry: with
+            # one body both entries are shell 3 and `fill_shell` returns the
+            # first without comparing distances.
+            got = WO.excised_state(WO.ShellInterior(), op, f.ic, f.Us[1], f.Φ, φ,
+                                  f.params, (xi,yi,zi), 0.0,
+                                  (f.Os3[1], f.Os3[1]), (center, center))
+            r = sqrt((x-center[1])^2 + (y-center[2])^2 + (z-center[3])^2)
+            if r < f.params.R3_in
+                # No shell data here, so the fill must return exactly Zero
+                # rather than an extrapolated guess.
+                @test got == WO.StateVector(0,0,0,0,0)
+                ndeep += 1
+            else
+                want = WO.fU(f.ic, WO.Tensorial.Vec(0.0,x,y,z))
+                worst = max(worst, abs(got.ψ - want.ψ))
+                nband += 1
+                # Points deeper than half a cell, counted separately: a floor that
+                # zeroed them would still pass the tallies below.
+                φ < floor_ && got != WO.StateVector(0,0,0,0,0) && (nrecovered += 1)
+            end
+        end
+        @test nband > 100 && ndeep > 100        # both branches are exercised
+        @test nrecovered > 100                  # and the deep region IS filled
+
+        # Only catches a fill that is grossly wrong. The band lies at `φ <= 0`,
+        # which `final_L2_error` excludes, so its max-norm error is not a
+        # solution error; order is measured on ladders, not on one fixture.
+        @test worst < 3e-2
+
+        # What DOES have teeth at one resolution: the interpolant must converge
+        # in DEGREE. A fill that ignored the shell, or read it at the wrong
+        # place, would not improve monotonically as the stencil widens.
+        byd = map((1,2,3,5,7)) do deg
+            w = 0.0
+            for zi in 1:n, yi in 1:n, xi in 1:n
+                φ = f.Φ[xi,yi,zi]
+                (φ <= 0 && φ >= floor_) || continue
+                x,y,z = WO.coord((xi,yi,zi),h,l)
+                g = WO.inner_shell_interp(f.Os3[1],f.params,x,y,z,center,Val(deg))
+                w = max(w, abs(g.ψ - WO.fU(f.ic, WO.Tensorial.Vec(0.0,x,y,z)).ψ))
+            end
+            w
+        end
+        @test issorted(byd; rev=true)        # strictly improving with degree
+        @test byd[1] > 20*byd[end]           # and by a wide margin, not noise
+        # The production degree is DERIVED, not chosen from this table: higher
+        # degrees have smaller constants here and still buy nothing in the
+        # solution's order, which is exactly why the constant is the wrong
+        # thing to tune against.
+        @test WO.fill_degree(f.op) == WO.boundary_order(f.op)
     end
 end

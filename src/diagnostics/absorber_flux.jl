@@ -39,8 +39,8 @@
 # shell the absorbing surface is shell 3's inner radial boundary `ri = 1` -- a
 # coordinate surface of a body-fitted cubed-sphere annulus, not the Cartesian
 # cut surface, which carries the INTERFACE condition instead. So the quadrature
-# is the same `h^2 H_p H_q |X_p x X_q|` rule `build_scri_quadrature` and
-# `mortar_ring_points` already use, whose area error on a sphere is measured at
+# is the same `h^2 H_p H_q |X_p x X_q|` rule `build_scri_quadrature` already
+# uses, whose area error on a sphere is measured at
 # ~3e-8. This is why `solve.jl`'s refusal of `interaction_diagnostics` under
 # excision ("excision needs cut-cell weights and an inner-boundary flux") does
 # not apply here: the absorber moved off the cut surface when the shell arrived.
@@ -174,8 +174,7 @@ Shell 3's INNER ring (`ri = 1`) with the surface weight
 the body, `side = -1`), together with the setup-time position `x0`.
 
 Built once: the shell is rigidly attached to its body, so the weights and the
-normal are constants of the motion and only the base point translates. That is
-the same fact `mortar_rebuild` uses to reuse its whole B side by identity.
+normal are constants of the motion and only the base point translates.
 """
 function absorber_ring_quadrature(op_shell, params, Λ3)
     @unpack na3, h = params

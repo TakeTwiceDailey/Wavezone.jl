@@ -118,7 +118,7 @@ function parity_cases()
     # this one the excision kernels get no GPU coverage at all. The retired
     # extrapolated fill used to provide this case; `ExactInterior` exercises
     # the same excision path, and the shell fill is covered separately by
-    # test_shell_interface.jl.
+    # test_shell_overlap.jl.
     ic3 = Wavezone.PlaneWaveIC()
     p3  = Wavezone.WaveProblem(ic3; l=100.0, tmax=5*0.3*100.0/31, Rout=150.0)
     r3 = Wavezone.solve(p3, Wavezone.Asymmetric(Wavezone.DP52()), Wavezone.RK53();
@@ -126,7 +126,7 @@ function parity_cases()
     push!(out, ("excised", r3.final_L2_error, r3.final_Linf_error))
 
     # 5. Aligned layer driven by BinaryScalarChargeIC -- the PRODUCTION initial
-    # condition (run_simulation's default), and the case 1-4 all miss.
+    # condition, and the case 1-4 all miss.
     #
     # Why this is not redundant with case 2: those vary the layer PLACEMENT but
     # always with OutgoingDipolePulseIC, and the layer's exact-solution entry
@@ -252,9 +252,9 @@ function parity_cases()
     r13 = Wavezone.solve(Wavezone.WaveProblem(Wavezone.PlaneWaveIC(shell_interface=true, shell_interior=true);
                                           l=100.0, tmax=1.0, Rout=150.0),
                        Wavezone.Asymmetric(Wavezone.DP52()), Wavezone.RK53();
-                       n=61, CFL=0.3, excise=true, R_orbit=0.0, outer_layers=false, save=false,
+                       n=61, CFL=0.3, excise=true, R_orbit=0.0, save=false,
                        inner_shell=true, R3_in=R3o13-8h13-0.1, R3_out=R3o13, nr3=11, na3=11,
-                       max_cfl_penalty=99.0, shell_glue=:overlap)
+                       max_cfl_penalty=99.0)
     push!(out, ("shell-overlap", r13.final_L2_error, r13.final_Linf_error))
 
     # 14/15. The exact EM binary on orbiting overset shells: the 4-potential
@@ -269,9 +269,9 @@ function parity_cases()
                                            shell_interior=true, γ0=γ014, inner_bc=bc)
         r14 = Wavezone.solve(Wavezone.WaveProblem(ic14; l=100.0, tmax=0.4, Rout=110.0),
                            Wavezone.Asymmetric(Wavezone.DP52()), Wavezone.RK53();
-                           n=n14, nr=49, CFL=0.3, excise=true, outer_layers=false, save=false,
+                           n=n14, nr=49, CFL=0.3, excise=true, save=false,
                            inner_shell=true, R3_in=4.0, R3_out=R3o14, nr3=10, na3=9,
-                           max_cfl_penalty=99.0, shell_glue=:overlap)
+                           max_cfl_penalty=99.0)
         push!(out, (name, r14.final_L2_error, r14.final_Linf_error))
     end
 
@@ -286,7 +286,7 @@ function parity_cases()
                        n=101, nr=41, CFL=0.8, save=false, compute_error=false, return_state=true,
                        layer=Wavezone.HyperboloidalLayerSpec(onset=90.0, scri=120.0, placement=Wavezone.EmbeddedLayer()),
                        excise=true, inner_shell=true, R3_in=8.8, R3_out=16.9, nr3=10, na3=12,
-                       max_cfl_penalty=99.0, shell_glue=:overlap,
+                       max_cfl_penalty=99.0,
                        maxwell_scri_diagnostics=Wavezone.MaxwellScriDiagnosticSpec(every=4),
                        absorber_flux_diagnostics=Wavezone.AbsorberFluxDiagnosticSpec(every=4, rotation_rate=0.022))
     n16(U) = sqrt(sum(u -> sum(abs2, u.Ψ) + sum(abs2, u.ψx) + sum(abs2, u.ψy) + sum(abs2, u.ψz), U))
@@ -307,7 +307,7 @@ function parity_cases()
                            n=101, nr=41, CFL=0.8, save=false, compute_error=false, return_state=true,
                            layer=Wavezone.HyperboloidalLayerSpec(onset=90.0, scri=120.0, placement=Wavezone.EmbeddedLayer()),
                            excise=true, inner_shell=true, R3_in=8.8, R3_out=16.9, nr3=10, na3=12,
-                           max_cfl_penalty=99.0, shell_glue=:overlap,
+                           max_cfl_penalty=99.0,
                            absorber_flux_diagnostics=Wavezone.AbsorberFluxDiagnosticSpec(every=4, rotation_rate=0.0),
                            diag17...)
         n17(U) = sqrt(sum(u -> sum(abs2, u.Ψ) + sum(abs2, u.ψx) + sum(abs2, u.ψy) + sum(abs2, u.ψz), U))

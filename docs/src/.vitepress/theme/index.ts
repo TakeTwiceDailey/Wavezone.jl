@@ -13,6 +13,8 @@ import VersionPicker from "@/VersionPicker.vue"
 import AuthorBadge from '@/AuthorBadge.vue'
 import Authors from '@/Authors.vue'
 import SidebarDrawerToggle from '@/SidebarDrawerToggle.vue'
+import LogoAnimation from './LogoAnimation.vue' // Wavezone
+import GridSchematic from './GridSchematic.vue' // Wavezone
 // __DV_PLUGIN_COMPONENT_IMPORTS__
 
 import { enhanceAppWithTabs } from 'vitepress-plugin-tabs/client'
@@ -50,6 +52,8 @@ export const Theme: ThemeConfig = {
       'nav-bar-content-after': () => [
         h(NolebaseEnhancedReadabilitiesMenu), // Enhanced Readabilities menu
       ],
+      // Wavezone: the animated logo
+      'home-hero-image': () => h(LogoAnimation),
       // A enhanced readabilities menu for narrower screens (usually smaller than iPad Mini)
       'nav-screen-content-after': () => h(NolebaseEnhancedReadabilitiesScreenMenu),
       // Sidebar drawer toggle button (to the left of search bar)
@@ -61,6 +65,7 @@ export const Theme: ThemeConfig = {
     app.component('VersionPicker', VersionPicker);
     app.component('AuthorBadge', AuthorBadge)
     app.component('Authors', Authors)
+    app.component('GridSchematic', GridSchematic) // Wavezone
 
     // Execute the scripts inside interactive `text/html` outputs (WGLMakie/Bonito, Plotly, …)
     // once their `<ClientOnly>` wrapper has mounted on the client. `mounted` fires on the

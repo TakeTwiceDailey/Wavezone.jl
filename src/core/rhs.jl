@@ -644,7 +644,7 @@ kernel-argument count; with one body both entries are shell 3 and the early
 return takes it without touching the distances.
 
 The choice is the same nearest-centre partition `nearest_body` and
-`mortar_donor_slot` use, and it MUST be: a band cell whose donor came from body
+`overlap_slot` use, and it MUST be: a band cell whose donor came from body
 1 but whose volume fill came from body 2's shell would be inconsistent at the
 surface, with nothing out of range to show it.
 
@@ -930,8 +930,7 @@ end
 
 Adds the outer (radial) SAT boundary term to the given `block`'s
 already-computed interior RHS at `ri=radial_extent`. This is shell 1's
-outer ring when the second shell is disabled and shell 2's outer ring for a
-legacy finite-radius Cauchy buffer.
+outer ring, on a grid without a hyperboloidal layer.
 """
 @parallel_indices (pi,qi) function outer_boundary_update!(op,ic,Os,Λ,params,radial_extent,t,block)
 
@@ -1014,108 +1013,6 @@ does which are wrong here, and for why the covector is built with `side=-1`.
 end
 
 """
-    shell_outer_exact_update!(op, ic, Os, Λ, params, t, block)
-
-Exact-data SAT at shell 3's OUTER radial surface (ri=nr3), the counterpart of
-`inner_boundary_update!` at ri=1.
-
-Reuses `SAT_inner` unchanged: that function takes the boundary covector, which
-already carries the outward direction, so `side=+1` is the only difference. The
-name says "inner" because of where it was first needed, not because of anything
-in its algebra.
-
-This exists to make the shell well-posed WITHOUT the interface, so the co-moving
-advection term can be evolved and its convergence measured before the mortar's
-per-step rebuild exists. It is not part of the coupled method.
-"""
-@parallel_indices (pi,qi) function shell_outer_exact_update!(op,ic,Os,Λ,params,t,block,xoff,vb)
-
-    O  = Os[1]
-    Of = Os[end]
-
-    inds = (block,params.nr3,pi,qi)
-
-    ∂tOxyz = Of[inds...]
-    Oxyz   = O[inds...]
-    Λxyz   = Λ[inds...]
-    xi     = Λxyz.x + xoff   # see inner_boundary_update! for why
-
-    # side=+1: at ri=nr3 the direction out of the DOMAIN is increasing r.
-    cov = interface_boundary_covector(Λxyz,Val(:radial),+1)
-
-    ∂tOxyz += SAT_inner(axis_op(op,Val(:radial)),ic,Oxyz,cov,params,xi,t,vb)
-
-    Of[inds...] = ∂tOxyz
-
-    return
-
-end
-
-# ---------------------------------------------------------------------------
-# The crossing gather (Cartesian side -> mortar row space)
-# ---------------------------------------------------------------------------
-#
-# One thread per crossing, not per band point. The band carries ~3 rows per
-# crossing and every one of them reconstructs the same boundary value, so a
-# band-anchored kernel would have three threads racing for one slot: the
-# values agree only to roundoff, the winner is not reproducible, and the
-# bit-identical state-hash gate would go red for a reason with no physics in
-# it. `mortar_index_map` names ONE row per crossing at setup, and this kernel
-# simply visits them.
-#
-# Three launches rather than one branching kernel: the slice direction is a
-# `Val` resolved inside `_slice_axis_sid`'s `@generated` body, so each launch
-# has a single fixed read footprint -- the rule in src/backend.jl. A runtime
-# axis would vary the read shape per thread, which is the exact construct that
-# segfaulted LLVM's LazyCallGraph before (see src/domain/connections.jl).
-
-Base.@propagate_inbounds @inline function _gather_crossing(op, U, ai, aj, ak, asid, aal, k, ::Val{axis}) where axis
-    xi, yi, zi = Int(ai[k]), Int(aj[k]), Int(ak[k])
-    inds  = (xi, yi, zi)
-    Us    = _slice_axis_sid(op, U, U[xi,yi,zi], Int(asid[k]), inds, Val(axis))
-    return boundary_state(op, Us, aal[k], Int(asid[k]))
-end
-
-for (name, ax) in ((:crossing_gather_x!, 1), (:crossing_gather_y!, 2), (:crossing_gather_z!, 3))
-    @eval @parallel_indices (k,) function $name(op, U, F, ai, aj, ak, asid, aal, arow)
-        @inbounds F[arow[k]] = _gather_crossing(op, U, ai, aj, ak, asid, aal, k, Val($ax))
-        return
-    end
-end
-
-"""
-    launch_crossing_gather!(op, U, F, m)
-
-Fill the mortar's dense A-side row vector `F` from the Cartesian state `U`,
-one launch per axis family. `m` is a `MortarIndexMap` whose anchor arrays have
-already been moved to the compute backend.
-"""
-@inline function launch_crossing_gather!(op, U, F, g)
-    @parallel (1:length(g.row[1])) crossing_gather_x!(
-        axis_op(op,Val(:x)), U, F, g.i[1], g.j[1], g.k[1], g.sid[1], g.alpha[1], g.row[1])
-    @parallel (1:length(g.row[2])) crossing_gather_y!(
-        axis_op(op,Val(:y)), U, F, g.i[2], g.j[2], g.k[2], g.sid[2], g.alpha[2], g.row[2])
-    @parallel (1:length(g.row[3])) crossing_gather_z!(
-        axis_op(op,Val(:z)), U, F, g.i[3], g.j[3], g.k[3], g.sid[3], g.alpha[3], g.row[3])
-    return F
-end
-
-"""
-    donor_scatter!(D, F, lin, row)
-
-Write the transferred cut-point states back into one axis family's donor array.
-
-No `Val` and no three variants, unlike the gather: this is a plain permutation
-with no slice in it, so the read shape does not depend on the axis. Injective
-by construction (`mortar_index_map` asserts it), which is why a scatter is
-expressible at all in a codebase with no atomics.
-"""
-@parallel_indices (k,) function donor_scatter!(D, F, lin, row)
-    @inbounds D[lin[k]] = F[row[k]]
-    return
-end
-
-"""
     shell_launch(na3) -> (nblocks, nthreads)
 
 Explicit launch configuration for the shells' `(na3, na3)` surface kernels.
@@ -1142,111 +1039,13 @@ range-only form), so this is safe to pass unconditionally.
 end
 
 """
-    launch_mortar_transfer!(op_inner, Us, Os3, m, Ubar, params)
-
-Both directions of the non-conforming interface, once per stage, before any
-RHS kernel reads a donor.
-
-Ordering, and why it is this and not something cleverer: both gathers read only
-the STATE (`Us[1]`, `Os3[1]`), never a rate, so both sides' boundary values are
-available at the top of the stage and the two directions can be done back to
-back. `F` is reused for both -- `A->B` has consumed it by the time `B->A`
-overwrites it -- so the interface costs three buffers, not four.
-
-Measured cost at the production collar geometry: ~0.2% of a stage (nA~2010,
-nB=486, harmonic core 81, against the cube's ~177M FMA). There is no
-performance reason for anything more elaborate.
-"""
-@inline function launch_mortar_transfer!(op_inner, Us, Os3, m, Ubar, params)
-    @unpack na3 = params
-
-    # A -> B: reconstruct the cube's boundary state at every crossing, then
-    # project it onto the shell's ring.
-    launch_crossing_gather!(op_inner, Us[1], m.F, m.gather)
-    mortar_to_shell!(m.Gd, m.T, m.F)
-
-    # B -> A: the ring's own nodal values back to the crossings.
-    for block in 1:6
-        nb, nt = shell_launch(na3)
-        @parallel (1:na3,1:na3) nb nt ring_gather!(Os3, m.Gs, params, block)
-    end
-    mortar_to_cuts!(m.F, m.T, m.Gs)
-    for a in 1:3
-        # `gather.row` is the DEVICE copy; `map.rows` is its host original.
-        @parallel (1:length(m.lin[a])) donor_scatter!(Ubar.U[a], m.F, m.lin[a], m.gather.row[a])
-    end
-    return
-end
-
-"""
-    ring_gather!(Os, Gs, params, block)
-
-Copy shell 3's OUTER ring (`ri = nr3`) into the mortar's dense row space.
-
-No reconstruction here, unlike the Cartesian side: the ring nodes sit exactly
-ON the coordinate surface `r = R3_out`, so the boundary value is the nodal
-value. That asymmetry is the whole reason the two sides need a mortar rather
-than a shared grid.
-"""
-@parallel_indices (pi,qi) function ring_gather!(Os, Gs, params, block)
-    @unpack nr3, na3 = params
-    Gs[mortar_ring_row(block,pi,qi,na3)] = Os[1][block,nr3,pi,qi]
-    return
-end
-
-"""
-    shell_interface_update!(op, Os, Λ, Gd, tau_B, params, block)
-
-Shell 3's OUTER radial SAT at `ri = nr3` -- the non-conforming interface with
-the Cartesian cut surface, with the donor `Gd` already transferred through the
-mortar.
-
-`SAT_interface` is used UNCHANGED: it already takes an arbitrary donor state
-and an arbitrary covector, and already carries the curvilinear lifting. Only
-where the donor comes from is new.
-
-**The per-node `tau` rescaling multiplies the returned penalty rather than
-`SAT_interface`'s internal `eps`, and the two are identical** -- every
-component of that return is proportional to `eps` (`SATPsi = eps*(...)`,
-`SATpsi_i = eps*(...)`), so an outside scalar is exactly an inside one. Doing
-it outside leaves `SAT_interface` and its four existing call sites untouched,
-and adds no second specialization at a launch site.
-
-The rescaling is needed because moment-fitting the ring rule moves `w_B` off
-the pairing `SAT_interface`'s boundary term lives in; `tau_ratio_B` is
-`w_fit/w_nat`, and it is a CONSISTENCY correction, never a stability one --
-adjointness is untouched by any diagonal reweighting, so positivity of the
-ratio (asserted at setup) is all that stability needs.
-"""
-@parallel_indices (pi,qi) function shell_interface_update!(op,Os,Λ,Gd,tau_B,params,block,vb)
-
-    @unpack nr3, na3 = params
-
-    O  = Os[1]
-    Of = Os[end]
-
-    inds = (block, nr3, pi, qi)
-    row  = mortar_ring_row(block, pi, qi, na3)
-
-    # side=+1: at ri=nr3 the direction out of the shell is increasing r.
-    P = Λ[inds...]
-    cov = interface_boundary_covector(P,Val(:radial),1)
-    γ2 = params.con_damp*damp_scale_shell(params.damp_peak,params,P.x)
-
-    Of[inds...] += tau_B[row]*SAT_interface(axis_op(op,Val(:radial)),
-                                            O[inds...],Gd[row],cov,params,vb,γ2)
-
-    return
-end
-
-"""
     total_rhs_update!(op, model, ic, Us, shells, Φ, params, t_stage)
 
 Full per-stage RHS evaluation, shared by every RK algorithm's `time_step!`
 (`src/rk/abstract.jl`): refreshes the excision level set, updates the inner
 cube and outer shell(s) concurrently, applies outer boundary/interface SAT
-terms, and syncs the block-to-block faces. `Os2`/`Λgeom2` (the second outer
-shell layer, `params.outer_layers`) are always passed -- sized down to a
+terms, and syncs the block-to-block faces. `Os2`/`Λgeom2` (the aligned
+layer, `params.outer_layers`) are always passed -- sized down to a
 1-deep placeholder when disabled (never `Union`/`Nothing`) to keep this
 signature type-stable either way -- but only touched when the flag is on.
 
@@ -1255,8 +1054,8 @@ growing as shells are added -- a third copied the old way would have pushed
 this to 13 arguments and `time_step!` to 14. Safe because these bundles were
 ALREADY host-only: every kernel launch below takes `Λgeom.Λi` /
 `Λgeom.SqrtDetMetric` individually, so no kernel signature changes and the
-GPU still sees one specialization per shell. The flat signature is kept
-below as a repacking forwarder for external callers.
+GPU still sees one specialization per shell. `shell_bundle`
+(`src/rk/registers.jl`) builds it from the allocated registers.
 """
 @inline function total_rhs_update!(op,model,ic,Us,shells,Φ,params,t_stage)
 
@@ -1267,21 +1066,14 @@ below as a repacking forwarder for external callers.
     gauge = gauge_source(ic)
     layer_equations = layer_system(ic)
     Os3, Λgeom3 = shells.s3.O, shells.s3.g
-    # Donor states at the Cartesian cut points, written by the mortar transfer.
-    # Zero and unread for every excision BC except
+    # Donor states at the Cartesian cut points, written by
+    # `launch_overlap_donor_fill!`. Zero and unread for every excision BC except
     # InterfaceExcisionBC, which is the only one that consults it.
     #
     # ONE donor set for BOTH bodies, not one each: the array is indexed by
-    # crossing slot, and `mortar_donor_slot` gives body 1 slots 1:2 and body 2
-    # slots 3:4. Two shells write disjoint slots of the same arrays.
+    # crossing slot, and `overlap_slot` gives body 1 slots 1:2 and body 2
+    # slots 3:4.
     Ubar        = shells.s3.donor
-    # The mortar bundle, or `nothing` when the shell is off. `nothing` is
-    # acceptable HERE and nowhere near a kernel: `shells` is a host-only
-    # bundle, so this never becomes a kernel argument and the
-    # 1-deep-placeholder idiom -- which exists to keep KERNEL argument types
-    # fixed -- has nothing to protect. Building a token mortar for the
-    # disabled case would mean enumerating a cut set that does not exist.
-    mortar      = shells.s3.mortar
     # Both shells' state registers and both bodies' centres, as 2-TUPLES. The
     # interior fill takes them together and picks per band cell (`fill_shell`),
     # so the kernels' argument COUNT is the same whether there are one or two
@@ -1294,7 +1086,7 @@ below as a repacking forwarder for external callers.
     Λgeom4     = shells.s4.g
     centers     = (excision_center(t_stage,params,1), excision_center(t_stage,params,2))
 
-    @unpack n, nr, nr2, outer_layers, hyperboloidal_layer,
+    @unpack n, nr, outer_layers,
             embedded_layer, excise, inner_shell, nr3, na3 = params
     op_inner, op_outer = op.inner, op.outer
 
@@ -1306,38 +1098,17 @@ below as a repacking forwarder for external callers.
         @parallel (1:length(Φ)) Φ_update!(Φ,ic,params,t_stage)
     end
 
-    # The non-conforming interface, BOTH directions, before anything reads a
-    # donor. It must follow Phi_update!/excise_state_reset! (the cut geometry
-    # and the extended state are inputs to the gather) and precede
-    # inner_rhs_update! and shell_interface_update! (both consume its output).
+    # Overset coupling, shell -> cube: interpolation at the stage's crossings,
+    # for both bodies at once (each crossing picks its shell by the
+    # nearest-centre partition). It must follow Φ_update! (which places the
+    # crossings) and precede inner_rhs_update! (which reads the donors).
     #
-    # `mortar === nothing` is the UNCOUPLED shell -- bulk and seams only, no
-    # radial coupling, which is a validation configuration. It is unreachable
-    # from `solve()`: `inner_shell_safety_checks` asserts `excise` (the
-    # interface's other side IS the cut surface) and `solve()` builds a mortar
-    # whenever the shell is on. It survives so the seam-energy property can
-    # still be measured in isolation, where the radial surfaces contribute
-    # nothing; `test_inner_shell_geometry.jl` both uses it and asserts that the
-    # public entry point refuses the configuration.
-    # ONE TRANSFER PER BODY. Each mortar owns its own body's crossings (slots
-    # 1:2 and 3:4 of the shared donor arrays) and its own shell's ring, so the
-    # two are independent and neither can overwrite the other. Missing the
-    # second is a SILENT failure of exactly the kind `InterfaceExcisionBC`'s
-    # assert describes: body 2's donors stay zero, its cut surface imposes a
-    # vanishing incoming characteristic, and the run stays stable and bounded
-    # while being wrong -- measured as a flat 1.0e-2 against the reference's
-    # 1.7e-3, not converging, with body 1 tracking to 0.08% throughout.
-    if inner_shell
-        for si in 1:params.n_shells
-            sh = si == 1 ? shells.s3 : shells.s4
-            sh.mortar === nothing && continue
-            launch_mortar_transfer!(op_inner,Us,sh.O,sh.mortar,Ubar,params)
-        end
-        # Overset coupling: the shell -> cube transfer is interpolation at the
-        # stage's crossings, for both bodies at once (each crossing picks its
-        # shell by the nearest-centre partition). Same place in the stage as
-        # the mortar transfer, before any RHS kernel reads a donor.
-        params.shell_overlap && launch_overlap_donor_fill!(
+    # Without excision there is no cut surface to couple to: the shell is then
+    # bulk and seams alone. `solve()` refuses that configuration
+    # (`inner_shell_safety_checks`); the tests use it to measure the seams'
+    # energy balance in isolation.
+    if inner_shell && excise
+        launch_overlap_donor_fill!(
             op_inner,Ubar,Φ,(Os3[1],Os4[1]),centers,params,t_stage,excision_geometry(ic))
     end
 
@@ -1410,7 +1181,6 @@ below as a repacking forwarder for external callers.
             sh     = si == 1 ? shells.s3 : shells.s4
             Osh    = sh.O
             Λgeomh = sh.g
-            mortarh = sh.mortar
             # This body's centre, and its displacement since solve() built the
             # shell's geometry at t=0. Rigid translation leaves the Jacobian
             # columns alone, so only the base point goes stale and `xoff`
@@ -1448,29 +1218,16 @@ below as a repacking forwarder for external callers.
                     op_outer,Osh,Λgeomh.Λ,params,nr3,na3,face_index,vbody)
             end
             # Inner radial physical boundary (ri=1, the absorber) and outer radial
-            # interface (ri=nr3, the non-conforming seam to the cube). With both
-            # in place the shell is a well-posed problem -- the interface only
-            # when a mortar exists; see the note above the transfer.
+            # interface (ri=nr3, the overset seam to the cube). With both in
+            # place the shell is a well-posed problem.
             nbs, nts = shell_launch(na3)
             for block in 1:6
                 @parallel (1:na3,1:na3) nbs nts inner_boundary_update!(
                     op_outer,ic,Osh,Λgeomh.Λ,params,t_stage,block,xoff,vbody,na3)
-                if params.shell_overlap
-                    # Overset coupling: the ring against the cube's state
-                    # interpolated at the ring node's current position.
-                    @parallel (1:na3,1:na3) nbs nts shell_overlap_update!(
-                        op_outer,Osh,Λgeomh.Λ,Us[1],params,block,vbody,xoff)
-                elseif mortarh === nothing
-                    # Isolated shell: the IC's own exact condition closes the
-                    # outer surface. Opt-in, so the isolated-shell seam test -- which
-                    # calls the flat forwarder with mortar=nothing and measures
-                    # bulk+seams ALONE -- keeps measuring exactly that.
-                    params.shell_exact_outer && @parallel (1:na3,1:na3) nbs nts shell_outer_exact_update!(
-                        op_outer,ic,Osh,Λgeomh.Λ,params,t_stage,block,xoff,vbody)
-                else
-                    @parallel (1:na3,1:na3) nbs nts shell_interface_update!(
-                        op_outer,Osh,Λgeomh.Λ,mortarh.Gd,mortarh.tau_B,params,block,vbody)
-                end
+                # The ring against the cube's state, interpolated at the ring
+                # node's current position.
+                excise && @parallel (1:na3,1:na3) nbs nts shell_overlap_update!(
+                    op_outer,Osh,Λgeomh.Λ,Us[1],params,block,vbody,xoff)
             end
         end
     end
@@ -1519,11 +1276,10 @@ below as a repacking forwarder for external callers.
     # then fails to launch outright. Looping outside sidesteps the bad
     # tiling shape entirely.
     #
-    # When shell 2 is off, shell 1's outer ring (ri=nr) is the true physical
-    # boundary. When it's on, that ring becomes an interior seam
-    # (outer_shell_sync! below handles it instead) and the true boundary
-    # moves out to shell 2's own outer ring -- same SAT_out call, just
-    # pointed at Os2/Λgeom2 instead of Os/Λgeom.
+    # Without a layer, shell 1's outer ring (ri=nr) is the true physical
+    # boundary. In the aligned layer that ring becomes an interior seam
+    # (outer_shell_sync! below handles it instead), and in the embedded one it
+    # is future null infinity, which needs no boundary data.
     if !outer_layers && !embedded_layer
         for block in 1:6 @parallel (1:n,1:n) outer_boundary_update!(op_outer,ic,Os,Λgeom.Λ,params,nr,t_stage,block) end
     end
@@ -1544,15 +1300,7 @@ below as a repacking forwarder for external callers.
 
     if outer_layers
 
-        if hyperboloidal_layer
-            hyperboloidal_layer_rhs_update!(op_outer,Os2,Λgeom2,params,t_stage,layer_equations)
-        else
-            @parallel (1:length(Os2[1])) outer_rhs_update!(op_outer,gauge,Λgeom2.Λ,Os2,Λgeom2.Λi,Λgeom2.SqrtDetMetric,params,nr2,n,t_stage)
-            for face_index in 1:12
-                launch_outer_face_sync!(
-                    op_outer,Os2,Λgeom2.Λ,params,nr2,n,face_index)
-            end
-        end
+        hyperboloidal_layer_rhs_update!(op_outer,Os2,Λgeom2,params,t_stage,layer_equations)
 
         # Omega and every derivative of the switch equal their Cauchy values
         # at Rout, so both state and characteristic system are exactly the
@@ -1560,36 +1308,9 @@ below as a repacking forwarder for external callers.
         # reused without a transformed-state interpolation.
         for block in 1:6 @parallel (1:n,1:n) outer_shell_sync!(op_outer,op_outer,Os,Os2,Λgeom.Λ,Λgeom2.Λ,params,block) end
 
-        # A legacy Cauchy buffer still has a finite timelike outer boundary.
-        # In hyperboloidal mode ri=nr2 is future null infinity: its incoming
-        # speed is zero, so imposing SAT_out there would be both unnecessary
-        # and incorrect.
-        if !hyperboloidal_layer
-            for block in 1:6 @parallel (1:n,1:n) outer_boundary_update!(op_outer,ic,Os2,Λgeom2.Λ,params,nr2,t_stage,block) end
-        end
+        # ri=nr2 is future null infinity: its incoming speed is zero, so
+        # imposing SAT_out there would be both unnecessary and incorrect.
 
     end
 
 end
-
-# Compatibility entry point for existing callers that directly exercise a
-# complete RHS evaluation. New code passes the WaveProblem's model explicitly.
-# NO default argument here: the model-ful forwarder below already generates a
-# 14-argument method, and a default on this 13-argument one would generate a
-# second, colliding with it. (Defaults create one method per arity -- the same
-# reason `excision_incoming` takes its donor positionally.)
-@inline total_rhs_update!(op,ic,Us,Os,Λgeom,Φ,params,t_stage,Os2,Λgeom2,Os3,Λgeom3,Ubar) =
-    total_rhs_update!(op,VacuumWave(),ic,Us,Os,Λgeom,Φ,params,t_stage,Os2,Λgeom2,Os3,Λgeom3,Ubar,Os3[1])
-
-# Flat-signature forwarder: repacks the two shells into the bundle. Kept so
-# external callers (scripts/profile_gpu.jl, tests) need no change.
-#
-# `Ws3` (the shifted-flux state, see shell_shift_state) defaults to `Os3[1]`
-# so a static caller need not supply it: at `R_orbit == 0` the moving branch is
-# never launched and the array is never read, and passing a REAL array rather
-# than a placeholder keeps the argument's type fixed for every caller.
-@inline total_rhs_update!(op,model,ic,Us,Os,Λgeom,Φ,params,t_stage,Os2,Λgeom2,Os3,Λgeom3,Ubar,Ws3=Os3[1]) =
-    total_rhs_update!(op,model,ic,Us,
-                      (s1=(O=Os,g=Λgeom), s2=(O=Os2,g=Λgeom2),
-                       s3=(O=Os3,g=Λgeom3,donor=Ubar,mortar=nothing,W=Ws3),
-                       s4=(O=Os3,g=Λgeom3,donor=Ubar,mortar=nothing,W=Ws3)),Φ,params,t_stage)

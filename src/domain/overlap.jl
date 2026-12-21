@@ -1,23 +1,19 @@
 # Overset (overlapping-grid) coupling of the cube and the body-fitted inner
-# shell: `solve(...; shell_glue=:overlap)`, `params.shell_overlap`.
+# shells.
 #
-# The shared-surface glue (src/domain/mortar.jl) puts the cube's cut surface ON
-# the shell's outer surface, r_exc = R3_out, and couples the two through the
-# Kozdon–Wilcox spherical-harmonic mortar. Here the cube's sphere sits INSIDE
-# the shell, r_exc = R3_out - shell_gap*h, and each side reads the other's
-# volume where it needs a boundary value:
+# The cube's cut sphere sits INSIDE the shell, r_exc = R3_out - shell_gap*h, and
+# each side reads the other's volume where it needs a boundary value:
 #
 #   * the cube's crossings (on r_exc) take the shell's state, interpolated in
 #     the shell's (s,p,q) coordinates at the crossing (`overlap_donor_fill!`);
 #   * the shell's outer ring (on R3_out) takes the cube's state, interpolated on
 #     the Cartesian grid at the ring node (`shell_overlap_update!`);
-#   * the cube's band below r_exc is filled from the shell exactly as under the
-#     mortar (`ShellInterior`).
+#   * the cube's band below r_exc is filled from the shell (`ShellInterior`).
 #
 # Both transfers are local tensor-product Lagrange interpolation on the device:
 # no host work and no per-step rebuild for a moving body, because the crossings
-# are re-found from the level set every stage. What is given up is the mortar's
-# adjointness; no energy estimate is claimed for either coupling.
+# are re-found from the level set every stage. No energy estimate is claimed for
+# the coupling.
 
 # Transfer degree: `overlap_degree(op)` (the boundary order b); placement of
 # centered windows: `window_lo_expr` (both in src/operators/abstract.jl).
@@ -92,7 +88,7 @@ end
 @inline _line_inds(::Val{3}, i, i1, i2) = (i1, i2, i)
 
 # The donor slot of a crossing at `p`. Slots 1/2 are the LOWER/UPPER crossing
-# of body 1 and 3/4 of body 2 (`mortar_donor_slot`), with the body resolved by
+# of body 1 and 3/4 of body 2, with the body resolved by
 # the same nearest-centre partition `donor_pair` uses.
 @inline overlap_slot(::OneSphere, p, c, lower::Bool) = lower ? 1 : 2
 @inline function overlap_slot(::TwoSpheres, p, c, lower::Bool)
@@ -105,8 +101,7 @@ end
 
 Overset transfer shell → cube: every crossing of the cube's level set on the
 axis-`A` grid lines gets the shell's state interpolated AT the crossing, written
-to the donor slot `InterfaceExcisionBC` reads (`D[slot,i1,i2]`, the array the
-mortar writes in the shared-surface coupling).
+to the donor slot `InterfaceExcisionBC` reads (`D[slot,i1,i2]`).
 
 One thread per grid line, scanning it in order, so each slot is written once
 and deterministically. A crossing is a change of `Φ > 0` (the kernels'
@@ -150,7 +145,7 @@ any RHS kernel reads a donor. `op` is the cube's operator (the one
 """
 @inline function launch_overlap_donor_fill!(op, Ubar, Φ, O34, centers, params, t, geom)
     @unpack n = params
-    Dx, Dy, Dz = Ubar.U
+    Dx, Dy, Dz = Ubar
     @parallel (1:n,1:n) overlap_donor_fill!(op, Dx, Φ, O34, centers, params, t, geom, Val(1))
     @parallel (1:n,1:n) overlap_donor_fill!(op, Dy, Φ, O34, centers, params, t, geom, Val(2))
     @parallel (1:n,1:n) overlap_donor_fill!(op, Dz, Φ, O34, centers, params, t, geom, Val(3))
@@ -162,10 +157,7 @@ end
 
 Overset transfer cube → shell: shell 3's OUTER radial SAT at `ri = nr3`, against
 the cube's state `U` interpolated at the ring node's current position (its
-`t = 0` position plus the body's displacement `xoff`). The counterpart of
-`shell_interface_update!`, with the donor interpolated rather than projected
-and no per-node `tau` rescaling (that corrects the mortar's moment-fitted
-quadrature, which this coupling does not use).
+`t = 0` position plus the body's displacement `xoff`).
 """
 @parallel_indices (pi,qi) function shell_overlap_update!(op, Os, Λ, U, params, block, vb, xoff)
     @unpack nr3 = params

@@ -259,7 +259,8 @@ end
     @test params.nr3 != params.n && params.na3 != params.n
     @test params.nr3 != params.na3
 
-    Us,Os,geom,Φ,Os2,geom2,Os3,geom3,Ubar = W.CPU_allocations(alg,params)
+    regs = W.CPU_allocations(alg,params)
+    Us,Os,geom,Φ,Os2,geom2,Os3,geom3 = regs
 
     # CPU_allocations hands back `undef`; zero every register so nothing from
     # the uncoupled blocks can contaminate the measurement with NaNs.
@@ -296,8 +297,8 @@ end
         end
     end
 
-    W.total_rhs_update!(W.WaveOperator(op),ic_free(),Us,Os,geom,Φ,params,0.0,
-                        Os2,geom2,Os3,geom3,Ubar)
+    W.total_rhs_update!(W.WaveOperator(op),W.VacuumWave(),ic_free(),Us,
+                        W.shell_bundle(regs),Φ,params,0.0)
 
     O3f = Os3[end]
     @test all(U -> all(isfinite,Tuple(U)), O3f)
@@ -460,8 +461,7 @@ end
 #
 # Unlike the two SURFACE transfers, this one does not enter the energy estimate
 # -- it is an injected fill, not a penalty -- so a local tensor interpolation is
-# the right tool and the mortar finding must not be generalized to it. What has
-# to hold is plain accuracy at the design order.
+# the right tool. What has to hold is plain accuracy at the design order.
 @testset "shell volume interpolation (transfer iii)" begin
 
     center = (0.0, 0.0, 0.0)

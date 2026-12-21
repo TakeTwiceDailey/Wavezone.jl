@@ -154,8 +154,8 @@ Base.@propagate_inbounds @inline function _incident_drive(inc::AbstractIncidentW
     return @einsum L[α]*∂ψi[α]
 end
 
-# InterfaceExcisionBC: the incoming characteristic is the SHELL's, carried
-# across the non-conforming mortar and delivered here as `Ud`. Structurally
+# InterfaceExcisionBC: the incoming characteristic is the SHELL's, interpolated
+# at the crossing and delivered here as `Ud`. Structurally
 # identical to ExactExcisionBC except that the donor state is read rather than
 # evaluated -- which is the whole point: the shell's numerical solution replaces
 # analytic data, so this works for problems with no closed form.
@@ -175,15 +175,9 @@ end
 The embedded boundary's state, interpolated from the closure row `sid` of
 `e_coeffs_table` at fractional offset `α`.
 
-Factored out because the mortar's crossing gather must reconstruct the SAME value
-`SAT_line` penalizes against -- the mortar transfers boundary states, so if the
-two reconstructions differed the interface would be consistent with neither
-side. One expression, two callers.
-
-The rows form a partition of unity where they are active (M0, verified to
-roundoff for all eight operators at seven `α` apiece), and every active row of
-a given crossing returns the same value; `mortar_index_map` relies on that to
-name one gathering row per crossing.
+The rows form a partition of unity where they are active (verified to roundoff
+for all eight operators at seven `α` apiece), and every active row of a given
+crossing returns the same value.
 """
 Base.@propagate_inbounds @inline boundary_state(op, Uslice, α, sid) =
     sum(Uslice .* map(c -> evalpoly(α, c), e_coeffs_table(op)[sid,:]))
@@ -192,21 +186,20 @@ Base.@propagate_inbounds @inline boundary_state(op, Uslice, α, sid) =
     boundary_weight(op, α, sid)
 
 The self-coefficient of that same reconstruction -- `e[sid,1]`, the weight the
-updated point carries. `SAT_line` uses it as the penalty amplitude, and Phase
-8's per-crossing `tau` rescaling multiplies it.
+updated point carries. `SAT_line` uses it as the penalty amplitude.
 """
 Base.@propagate_inbounds @inline boundary_weight(op, α, sid) =
     evalpoly(α, e_coeffs_table(op)[sid,1])
 
 """
-    SAT_line(op, ic, Uslice, params, αs, sid, inds, cart, t, Udl, Udr, rl, rr)
+    SAT_line(op, ic, Uslice, params, αs, sid, inds, cart, t, Udl, Udr)
 
 SAT penalty term at an embedded/excision boundary that sits between grid
 points, interpolating the boundary state from `Uslice` (via `e_coeffs_table`)
 at fractional offsets `αs` on both the left and right side of the excised
 region.
 """
-Base.@propagate_inbounds @inline function SAT_line(op,ic,Uslice,params,αs,sid,inds,cart,t,Udl,Udr,rl,rr)
+Base.@propagate_inbounds @inline function SAT_line(op,ic,Uslice,params,αs,sid,inds,cart,t,Udl,Udr)
 
     @unpack h, n, l = params
 
@@ -294,25 +287,8 @@ Base.@propagate_inbounds @inline function SAT_line(op,ic,Uslice,params,αs,sid,i
     # always the updated point (M0's `e_hat`), which is what makes the vector of
     # self-coefficients the global restriction operator and the H_alpha*h
     # cancellation exact.
-    # `rl`/`rr` are the per-crossing penalty rescalings (`w_fit/w_nat`), 1 for
-    # every configuration that does not moment-fit the cut-point rule. They
-    # belong HERE and not outside the call, because the two crossings of a line
-    # carry different ratios and this function returns their sum.
-    #
-    # The derivation is exact rather than approximate: H_alpha*h cancels
-    # identically, `Ub = sum(e_hat*u)` with `e_hat = e[sid,1]`, and `B =
-    # -e_hat e_hat'`, so the A-side cross term pairs in `diag(tau_p*w^a(p))`
-    # and scaling tau_p by r_p moves that pairing by exactly r_p. The damping
-    # term stays negative-definite for any positive r_p, so this is a
-    # CONSISTENCY correction and cannot cost stability -- subject only to
-    # `tau*min(r) >= tau_min`, measured at (0.3, 0.4) with `tau_sat = 1`.
-    #
-    # ⚠ `eps` also multiplies the con_damp terms, so this rescales Lindblom's
-    # gamma_2 at that crossing by the same r_p. A few per cent variation in the
-    # constraint-damping strength is harmless, but it is a consequence, not an
-    # accident.
-    εl = rl*tau_sat(op)*elq*boundary_weight(op,αl,sid)/evalpoly(αl,Halpha_table(op)[sid])/h
-    εr = rr*tau_sat(op)*erq*boundary_weight(op,αr,sid)/evalpoly(αr,Halpha_table(op)[sid])/h
+    εl = tau_sat(op)*elq*boundary_weight(op,αl,sid)/evalpoly(αl,Halpha_table(op)[sid])/h
+    εr = tau_sat(op)*erq*boundary_weight(op,αr,sid)/evalpoly(αr,Halpha_table(op)[sid])/h
 
     # The penalty is not scaled by the crossing's speed: scaling it by the
     # incoming characteristic speed relative to a moving crossing is unstable.

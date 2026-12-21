@@ -3,11 +3,7 @@
 layout: home
 
 hero:
-  text: 3D wave evolutions on an unbounded domain
-  image:
-    light: /wavezone-lockup-tagline.svg
-    dark: /wavezone-lockup-tagline-dark.svg
-    alt: Wavezone.jl
+  text: Evolutions from the near zone to the wave zone
   actions:
     - theme: brand
       text: Getting started
@@ -45,7 +41,7 @@ features:
 
 Wavezone.jl evolves scalar and electromagnetic waves in three dimensions with high-order finite
 differences. A Cartesian cube holds the near zone, where bodies can be excised and can move. Six
-cubed-sphere patches around it carry the radiation outwards in the wavezone. With a hyperboloidal layer the
+cubed-sphere patches around it carry the radiation outwards in the wave zone. With a hyperboloidal layer the
 outermost grid points lie at future null infinity, so the radiation is read off there, without
 extrapolation and without an artificial outer boundary.
 

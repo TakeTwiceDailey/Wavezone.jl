@@ -220,5 +220,5 @@ W^-_\mu = \kappa\left[\cos\theta\;\sigma_\mu{}^\nu - \sin\theta\;\varepsilon_\mu
 
 Here ``\varepsilon_{\mu\nu}`` is the area form of the surface, ``\kappa`` sets the reflected amplitude
 and ``\theta`` rotates the polarization. ``\kappa = 0`` absorbs, and ``\kappa = 1`` with
-``\theta = \pi`` is a perfect conductor. [`BinaryAbsorberPotentialIC`](@ref) takes these
-coefficients.
+``\theta = \pi`` is a perfect conductor. [`BinaryAbsorberPotentialIC`](@ref) and
+[`BinaryScatteringIC`](@ref) take these coefficients.

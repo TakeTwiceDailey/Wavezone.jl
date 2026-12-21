@@ -5,6 +5,11 @@
   </picture>
 </p>
 
+[![Tests](https://github.com/TakeTwiceDailey/Wavezone.jl/actions/workflows/tests.yml/badge.svg?branch=master)](https://github.com/TakeTwiceDailey/Wavezone.jl/actions/workflows/tests.yml)
+[![Docs](https://img.shields.io/badge/docs-dev-blue.svg)](https://taketwicedailey.github.io/Wavezone.jl/dev/)
+[![arXiv](https://img.shields.io/badge/arXiv-2607.14403-b31b1b.svg)](https://arxiv.org/abs/2607.14403)
+[![arXiv](https://img.shields.io/badge/arXiv-2612.12985-b31b1b.svg)](https://arxiv.org/abs/2612.12985)
+
 # Introduction
 
 Wavezone.jl evolves scalar and electromagnetic waves in three dimensions with
@@ -17,13 +22,11 @@ for installation, tutorials, the numerical methods and the API.
 
 ## Quick start
 
-With Julia 1.13 or newer:
+With Julia 1.13 or newer, started with `julia -t auto`:
 
-```
-git clone https://github.com/TakeTwiceDailey/Wavezone.jl.git
-cd Wavezone.jl
-julia -t auto --project=. -e 'using Pkg; Pkg.instantiate()'
-julia -t auto --project=.
+```julia
+using Pkg
+Pkg.add(url="https://github.com/TakeTwiceDailey/Wavezone.jl")
 ```
 
 ```julia

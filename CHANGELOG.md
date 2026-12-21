@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased: first public release
+## 0.1.0 (2026-12-21): first public release
 
 - Scalar and electromagnetic (4-potential) wave equations on a 3D multiblock
   domain: a Cartesian cube, cubed-sphere shells, and body-fitted inner shells.

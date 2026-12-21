@@ -9,6 +9,8 @@ authors:
   - family-names: Zenginoğlu
     given-names: Anıl
     orcid: "https://orcid.org/0000-0001-7896-6268"
+version: 0.1.0
+date-released: 2026-12-21
 license: MIT
 repository-code: "https://github.com/TakeTwiceDailey/Wavezone.jl"
 references:

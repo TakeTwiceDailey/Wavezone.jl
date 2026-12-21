@@ -9,19 +9,20 @@ juliaup add 1.13
 juliaup default 1.13
 ```
 
-Clone the repository and start Julia in it, with one thread per CPU core:
+Start Julia with one thread per CPU core, `julia -t auto`, and install the package once:
+
+```julia
+using Pkg
+Pkg.add(url="https://github.com/TakeTwiceDailey/Wavezone.jl")
+```
+
+To run the examples and scripts, or to change the code, clone the repository instead:
 
 ```
 git clone https://github.com/TakeTwiceDailey/Wavezone.jl.git
 cd Wavezone.jl
+julia -t auto --project=. -e 'using Pkg; Pkg.instantiate()'
 julia -t auto --project=.
-```
-
-Install the dependencies once:
-
-```julia
-using Pkg
-Pkg.instantiate()
 ```
 
 ## A first run
@@ -50,8 +51,10 @@ exact solution to compare with.
 
 !!! note "Defaults to know about"
     `solve` excises a sphere from the centre of the cube unless you pass `excise=false`, and it
-    writes its results to `3D_wave_data/` unless you pass `save=false`. The defaults for `tmax`,
-    `CFL`, the mass and the resolution are in `WaveConfig.toml`.
+    writes its results to `3D_wave_data/` unless you pass `save=false`. Without further
+    keywords, a run uses `tmax=20`, `CFL=0.8`, a massless field and `n=81`. In a clone of the
+    repository you can change these defaults in `WaveConfig.toml`; an installed package cannot be
+    edited, so pass the keywords.
 
 ## Choosing an operator and a time integrator
 

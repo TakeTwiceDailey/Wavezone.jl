@@ -9,12 +9,13 @@ takes effect when the package loads, because the kernels are compiled for one ba
 On the CPU, start Julia with threads, one per core:
 
 ```
-julia -t auto --project=.
+julia -t auto
 ```
 
 ## Selecting a GPU
 
 ```julia
+using Pkg; Pkg.add("Preferences")   # once
 using Wavezone, Preferences
 set_preferences!(Wavezone, "backend" => "GPU"; force=true)
 ```
@@ -40,6 +41,8 @@ per grid point and the electromagnetic potential 20. Each 3S* integrator keeps f
 state and each 2S* integrator three. With `nr = n` the grid has about ``7n^3`` points.
 
 ## Checking the GPU against the CPU
+
+In a clone of the repository, run
 
 ```
 julia --project=. scripts/run_tests.jl

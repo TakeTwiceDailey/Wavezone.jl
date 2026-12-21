@@ -4,7 +4,7 @@
 # keyword argument, which always takes precedence over this file.
 
 tmax = 20.0    # maximum coordinate evolution time
-res  = 1       # resolution index, 1-6 (maps to inner-cube grid sizes 76..176)
+res  = 1       # resolution index, 1-6 (maps to n = 81, 101, ..., 181)
 mass = 0.0     # Klein-Gordon scalar mass (0.0 = standard massless wave equation) --
                # sets both the solver's mass term (solve(...; m=...)/Params) and
                # PlaneWaveIC's default mass, so the two stay consistent automatically

@@ -1,7 +1,7 @@
 #!/usr/bin/env julia
 
 # Small analytic smoke run with the layer onset represented by a smooth
-# coefficient level set inside shell 1. See docs/hyperboloidal_layer.md.
+# coefficient level set inside shell 1. See docs/src/methods/hyperboloidal.md.
 
 using Wavezone
 

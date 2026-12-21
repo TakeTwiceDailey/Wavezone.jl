@@ -42,8 +42,8 @@ error that suggests a larger `n` if a sphere is too close to the cube face for t
 points between two surfaces leave no room for the interior stencil.
 
 !!! note "Two bodies"
-    Excise a binary as two spheres, `two_spheres=true` in [`BinaryScalarChargeIC`](@ref). The code
-    also contains a single smooth surface with two lobes, which is not supported at the moment.
+    A binary such as [`BinaryScalarChargeIC`](@ref) is excised as two spheres. The code also contains a
+    single smooth surface with two lobes, `two_spheres=false`, which is not supported at the moment.
 
 ## Moving boundaries
 

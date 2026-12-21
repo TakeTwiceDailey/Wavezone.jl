@@ -147,10 +147,10 @@ function parity_cases()
     p4  = Wavezone.WaveProblem(ic4; l=100.0, tmax=0.1)
     L4  = Wavezone.HyperboloidalLayerSpec(onset=150.0, scri=225.0,
                                         placement=Wavezone.AlignedLayer())
-    # n=51: BinaryScalarChargeIC orbits at R_orbit = l/6, and solve's clearance
-    # assert needs gap_inner >= (2*max_bw+3)*h, which fails below this.
+    # n=61: the default binary's two spheres leave a gap that solve's clearance
+    # check needs to span 11 cells, which fails below n=59.
     r4 = Wavezone.solve(p4, Wavezone.Asymmetric(Wavezone.DP52()), Wavezone.RK53();
-                      layer=L4, n=51, CFL=0.1, m=0.0,
+                      layer=L4, n=61, CFL=0.1, m=0.0,
                       excise=true, save=false)
     push!(out, ("binary-aligned", r4.final_L2_error, r4.final_Linf_error))
 

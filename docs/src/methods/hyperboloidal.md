@@ -127,4 +127,4 @@ The gauge damping acts along the Killing vector ``\xi^\mu = (\partial_\tau)^\mu`
 
 The initial condition chooses the form, and the diagnostics belong to one form each; see
 [Diagnostics](../using/diagnostics.md#Electromagnetic-fields). The full derivation of the second
-form is in the repository, in `docs/maxwell_potential_hyperboloidal/`.
+form is in the repository, in `docs/notes/maxwell_potential_hyperboloidal/`.

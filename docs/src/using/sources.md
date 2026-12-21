@@ -122,7 +122,5 @@ addition.
 
 ## Details
 
-The derivations are in the repository:
-
-- `docs/incoming_radiation.md`: the incoming multipoles and the injector
-- `docs/incident_energy_normalization.md`: the incoming energy
+`docs/notes/incoming_radiation.md` in the repository derives the incoming multipoles, the injector and
+the incoming energy.

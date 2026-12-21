@@ -1,7 +1,7 @@
 #!/usr/bin/env julia
 
 # Small analytic smoke run with the layer onset aligned to the interface
-# between the two cubed-sphere shells. See docs/hyperboloidal_layer.md.
+# between the two cubed-sphere shells. See docs/src/methods/hyperboloidal.md.
 
 using Wavezone
 

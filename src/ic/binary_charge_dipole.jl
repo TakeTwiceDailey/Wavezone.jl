@@ -6,7 +6,7 @@
 # `BinaryScalarChargeIC`'s, held in `orbit`.
 
 """
-    BinaryChargeDipoleIC(; q=1, μ=0, R=100/6, ω=0.75/R, φ=0, two_spheres=false,
+    BinaryChargeDipoleIC(; q=1, μ=0, R=100/6, ω=0.75/R, φ=0, two_spheres=true,
                            shell_interface=false, shell_interior=false, γ0=1,
                            inner_bc=ExactExcisionBC(), layer=InertialPotential())
 
@@ -43,7 +43,7 @@ struct BinaryChargeDipoleIC{O<:BinaryScalarChargeIC,G<:AbstractGaugeSource,B<:Ab
 end
 
 function BinaryChargeDipoleIC(; q=1.0, μ=0.0, R=100/6, ω=0.75/(100/6), φ=0.0,
-                              two_spheres=false, shell_interface=false, shell_interior=false,
+                              two_spheres=true, shell_interface=false, shell_interior=false,
                               γ0=DEFAULT_GAUGE_DAMPING, inner_bc::AbstractExcisionBC=ExactExcisionBC(),
                               layer::AbstractPotentialLayerForm=InertialPotential())
     orbit = BinaryScalarChargeIC(; q=1.0, R=R, ω=ω, φ=φ, m=0.0,

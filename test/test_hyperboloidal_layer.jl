@@ -364,7 +364,7 @@ end
         # both orbiting excision surfaces, every Cauchy/interface SAT, the
         # unchanged homogeneous layer, and the scri closure are active.
         ic = Wavezone.BinaryScalarChargeIC(m=0.0,φ=0.23,seed=:eternal)
-        pbin = Wavezone.Params(n=51,l=100.0,Rout=150.0,Rout2=225.0,
+        pbin = Wavezone.Params(n=61,l=100.0,Rout=150.0,Rout2=225.0,
                              CFL=0.1,tmax=0.30,excise=true,
                              outer_layers=true,hyperboloidal_layer=true,
                              R_orbit=ic.R,ω=ic.ω)
@@ -379,7 +379,7 @@ end
             result = Wavezone.solve(
                 Wavezone.WaveProblem(ic;l=100.0,tmax=0.30),
                 Wavezone.Asymmetric(Wavezone.DP52()),Wavezone.RK53();
-                n=51,CFL=0.1,m=0.0,
+                n=61,CFL=0.1,m=0.0,
                 layer=Wavezone.HyperboloidalLayerSpec(
                     onset=150.0,scri=225.0,
                     placement=Wavezone.AlignedLayer()),

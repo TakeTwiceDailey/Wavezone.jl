@@ -3,7 +3,7 @@
 """
 Validate the stationary hyperboloidal layer with the exact massless binary
 scalar-charge solution, moving Cartesian excision boundaries, DP5-2, and
-RK53. The safe default is a short `n=51` smoke run in both placement modes.
+RK53. The safe default is a short `n=61` smoke run in both placement modes.
 
 Run with `--help` for convergence and production options.
 """
@@ -24,7 +24,7 @@ Usage:
 
 Options use --name=value syntax:
   --placement=both          both, aligned, or embedded
-  --n=51                    comma-separated Cartesian/angular resolutions
+  --n=61                    comma-separated Cartesian/angular resolutions
   --nr=N[,N...]             shell-1 radial counts; defaults to --n
   --nr2=N[,N...]            aligned layer radial counts; defaults to --n
   --tfinal=0.1              final hyperboloidal time
@@ -106,7 +106,7 @@ placement_name in ("both", "aligned", "embedded") ||
 placements = placement_name == "both" ? (:aligned, :embedded) :
              (Symbol(placement_name),)
 
-resolutions = parse_int_list(get(options, "n", "51"), "n")
+resolutions = parse_int_list(get(options, "n", "61"), "n")
 issorted(resolutions) || error("--n resolutions must be in increasing order")
 length(unique(resolutions)) == length(resolutions) ||
     error("--n resolutions must be distinct")

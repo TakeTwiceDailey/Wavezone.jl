@@ -1,4 +1,4 @@
-# Controlled incoming radiation in the Cartesian block
+# Incoming radiation
 
 The incident-wave constructions use data or forcing supported strictly
 inside the central Cartesian block.  The cubed-sphere shells and the
@@ -13,9 +13,10 @@ The implementation provides two complementary constructions:
 2. a matched spherical-annulus source for longer, more nearly monochromatic
    incident waves.
 
-The first is the cleanest broadband code test.  The second is the preferred
-eventual frequency scanner: a low-frequency narrow-band packet cannot fit
-inside a sphere of radius `l/2` without an unacceptably large spectral width.
+The first suits short, broadband pulses. The second suits long, narrow-band
+signals: a low-frequency packet cannot fit inside a sphere of radius `l/2`
+without a large spectral width. For scattering off a binary there is a third
+way, `BinaryScatteringIC`, which never puts the incident wave on the grid.
 
 ## Exact advanced-time multipoles
 
@@ -119,10 +120,7 @@ IncomingMultipolePulseIC(
 )
 ```
 
-with implemented choices `(ell,m) = (0,0), (1,+-1), (2,+-2)`.  The dipole
-`m=+1` packet is the primary scattering probe; changing the sign of `m` is a
-particularly useful angular-momentum control, and `ell=m=2` tests the binary
-symmetry and mode-coupling diagnostics.
+with implemented choices `(ell,m) = (0,0), (1,+-1), (2,+-2)`.
 
 ### Flat-top tone bursts
 
@@ -172,11 +170,7 @@ injector = IncomingMultipoleInjector(
 ```
 
 This example has advanced-time support `60<v<2860`, so its injection window
-is `14<t<2832`.  For an `ell=m=1` packet and binary rotation rate
-`Omega=0.04`, direct spectral preflight with the radiated-energy weight
-`omega^4` places approximately 99.74% of its positive-frequency energy below
-the threshold `omega=m*Omega`.  Recheck that fraction from the profile's
-spectrum whenever changing the carrier or envelope widths.
+is `14<t<2832`.
 
 It is intended with `ZeroInitialData()`; using a tone burst
 directly as initial data additionally requires its complete support to fit
@@ -264,51 +258,76 @@ confined to the same Cartesian annulus.
 The radial transition must be resolved like any other smooth coefficient.
 The example above is only a qualitative starting point; quantitative
 one-way injection tests should increase resolution until incident flux and
-mode content converge.  The exact continuum incident-energy oracle and its
-comparison with the cleared numerical control are derived in
-`docs/incident_energy_normalization.md`.
+mode content converge.
 
 The injector currently requires a hyperboloidal exterior.  A finite-radius
 SAT would need boundary data for the unknown total scattered solution, which
 neither the incident profile nor an unrelated analytic IC can supply.
 
-## Scattering program and controls
+## Incident energy
 
-Wong's binary-superradiance calculation decomposes the asymptotic field into
-incoming and outgoing spherical Hankel waves and predicts frequency sidebands
-related by the binary rotation frequency.  In the low-frequency treatment,
-the leading massless amplification channel is the co-rotating `ell=m=1`
-mode.  These facts motivate the following numerical sequence:
+The energy of the incoming wave follows from its profile `f(v)` alone, so it
+can be fixed independently of the numerical evolution.
 
-1. Send `m=+1` packets through vacuum and verify negative incident flux,
-   regular focusing, and equality of incident and outgoing energy.
-2. Repeat with `m=-1`.  Its `J_z` must reverse, and it is a control against a
-   spurious sign-independent gain.
-3. Use frequencies below, near, and above the anticipated rotational
-   threshold; include an amplitude rescaling test to verify linear response.
-4. Resolve the outgoing `(ell,m)` spectrum and sidebands at future null
-   infinity, and close the energy/angular-momentum balance with the Cartesian
-   absorption diagnostic.
-5. Use `ell=m=2` as a second incident family and as a check on binary
-   selection rules.
+For a rotating sectoral mode, write the real field as
 
-This setup follows the partial-wave language of
-[Wong (2019)](https://arxiv.org/abs/1905.08543) and is complementary to the
-ingoing Gaussian packets used in the 2+1-dimensional cavity experiments of
-[Ribeiro, Zilhao, and Cardoso (2022)](https://arxiv.org/abs/2201.13407).
-The matched annular source is more useful here than a compact plane beam:
-a transversely windowed beam diffracts, mixes many `(ell,m)` modes, and is not
-exactly one-way on a finite Cartesian domain.
+```math
+\psi=\operatorname{Re}\left[Y_{\ell m}(\theta,\phi)
+G_\ell(v,r)\right],\qquad m\ne0,
+```
 
-## Important limitation: prescribed scalar charges are not scatterers
+where
 
-The flat scalar equation is linear.  Superposing this incident wave with the
-existing prescribed binary scalar-charge solution does **not** make those
-charges scatter or absorb it.  Moreover, `BinaryScalarChargeIC` with
-`excise=true` supplies time-dependent SAT data for its own exact solution;
-the unknown total scattered field does not have corresponding exact excision
-data.  It must therefore not be used as the production scattering problem.
+```math
+G_0=\frac{f}{r},\qquad
+G_1=\frac{f'}r-\frac f{r^2},\qquad
+G_2=\frac{f''}r-\frac{3f'}{r^2}+\frac{3f}{r^3}.
+```
 
-Use `BinaryScatteringIC` for scattering off a binary. It evolves only the
-scattered field, and applies an absorbing boundary condition for the total field
-on the surfaces of the two bodies.
+The outward canonical energy flux through a sphere is
+
+```math
+P_E(r,t)=r^2\int_{S^2}\Psi\,\partial_r\psi\,d\Omega,
+\qquad \Psi=-\partial_t\psi.
+```
+
+Using `integral(abs2(Y_lm),dOmega)=1` and
+`integral(Y_lm^2,dOmega)=0` for `m != 0`, then integrating over the complete
+compact profile, all finite-radius terms are endpoint derivatives and
+cancel.  The inward energy is exactly
+
+```math
+\boxed{
+E_{\rm in}^{\rm analytic}
+=-\int P_E\,dt
+=\frac12\int_{v_-}^{v_+}|f^{(\ell+1)}(v)|^2\,dv.}
+```
+
+The factor `1/2` is required because the code evolves the real part of a
+normalized complex spherical harmonic.  For the supported real monopole,
+the corresponding expression is
+`integral(real(f'(v))^2,dv)`.
+
+`incoming_profile_energy(profile)` evaluates this one-dimensional integral
+with Gauss--Legendre quadrature, splitting at every analytic join of the
+profile.  It is independent of the source-annulus radii, Cartesian grid,
+SAT interfaces, hyperboloidal layer, and scri quadrature.
+
+For a unit-amplitude, unit-ramp-width C7 tone burst with zero carrier and
+phase zero, the reduction has the exact checks
+
+```math
+E_{\ell=0}=\frac{981552}{215441},\qquad
+E_{\ell=1}=\frac{528528}{7429},\qquad
+E_{\ell=2}=\frac{46702656}{7429}.
+```
+
+For amplitude `A` and ramp width `w`, these scale as
+`A^2/w^(2ell+1)`.  The test suite evaluates all three with only 16
+Gauss--Legendre points per smooth piece.
+
+## Prescribed charges are not scatterers
+
+The flat scalar equation is linear.  Superposing an incident wave with the
+prescribed solution of `BinaryScalarChargeIC` does **not** make those charges
+scatter or absorb it.  Use `BinaryScatteringIC` for scattering off a binary.

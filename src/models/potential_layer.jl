@@ -2,7 +2,7 @@
 # The existing hyperboloidal fluxes evolve (A_mu,D_i_mu,P_mu), with
 # P_mu = sqrt(gamma)*Psi_mu.  These helpers add the connection and gauge
 # sources of the vector wave equation, NOT the conformally coupled scalar
-# source.  See docs/maxwell_potential_hyperboloidal/.
+# source.  See docs/notes/maxwell_potential_hyperboloidal/.
 #
 # The layer is vacuum and uses the code's Heaviside-Lorentz convention.
 # A_mu has conformal weight zero after its coordinate pullback.  All

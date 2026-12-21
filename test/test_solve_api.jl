@@ -12,11 +12,14 @@ const TEST_TMAX = 1.0
 @testset "solve() API smoke tests" begin
 
     @testset "a moving binary at a preset resolution, saved to disk" begin
+        @test Wavezone.excision_geometry(Wavezone.BinaryScalarChargeIC()) isa Wavezone.TwoSpheres
+        @test Wavezone.excision_geometry(Wavezone.BinaryChargeDipoleIC()) isa Wavezone.TwoSpheres
         outdir = mktempdir()
+        # res=2 is the coarsest preset that leaves DP94 room between the spheres.
         result = Wavezone.solve(
             Wavezone.WaveProblem(Wavezone.BinaryScalarChargeIC(); tmax=TEST_TMAX),
             Wavezone.Asymmetric(Wavezone.DP94()), Wavezone.RK205();
-            res=1, CFL=0.5, outdir=outdir)
+            res=2, CFL=0.5, outdir=outdir)
         @test result isa Wavezone.WaveResult
         @test isfinite(result.final_L2_error)
         @test isfinite(result.final_Linf_error)

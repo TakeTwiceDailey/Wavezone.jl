@@ -52,6 +52,8 @@ orthonormal complex spherical harmonics with the Condon–Shortley phase.
 news_11 = rad.news_modes[:, scri_mode_index(1, 1)]
 ```
 
+`docs/notes/radiation_diagnostics.md` in the repository derives these formulas and their quadrature.
+
 For a system that rotates with angular velocity ``\Omega``, pass `rotation_rate`. The combination
 ``\dot E - \Omega\dot J_z`` is then recorded as `helical_flux`.
 

@@ -29,13 +29,11 @@ integral over the past of the orbit, and only works on a finite grid.
 
 # Keywords
 
-- `two_spheres=false`: excise a sphere around each charge. This is the supported choice, so
-  pass `true`. The default excises one smooth surface with two lobes, which is **not
-  supported at the moment**: it is kept for later work, cannot be combined with
-  `inner_shell=true`, and is not part of the validated scheme.
+- `two_spheres=true`: excise a sphere around each charge. `false` excises one smooth surface
+  with two lobes instead, which is **not supported at the moment**: it is kept for later
+  work, cannot be combined with `inner_shell=true`, and is not part of the validated scheme.
 - `shell_interface=false`, `shell_interior=false`: take the data on and inside the hole in
-  the cube from body-fitted shells. Use both, with `two_spheres=true` and
-  `solve(...; inner_shell=true)`.
+  the cube from body-fitted shells. Use both, with `solve(...; inner_shell=true)`.
 - `absorbing_boundary=false`, `absorber_Z=1`: make the excised surfaces absorb, with
   impedance `absorber_Z`, instead of imposing the exact field. The exact field is then no
   longer the solution.
@@ -55,16 +53,12 @@ struct BinaryScalarChargeIC{Nq} <: AbstractInitialCondition
     seed::SeedMode        # t=0 seeding mode; see the constructor's docstring
     absorbing_boundary::Bool    # excision surfaces: rotating-impedance absorber vs. transparent exact fU (default)
     absorber_Z::Float64         # impedance of that absorber; 1 is the matched (perfectly absorbing) value
-    # v2: excise TWO SPHERES, one per charge, instead of the harmonic-mean
-    # two-lobe surface. A spherical annulus cannot wrap a lobe -- at
-    # R_out/R_orbit = 0.65 they are strongly distorted and nowhere near
-    # well-separated -- so this is REQUIRED for the shell configuration and
-    # forbidden elsewhere by nothing: the lobes remain the default, and every
-    # existing binary result is on them.
+    # Excise two spheres, one per charge (the default), or the harmonic-mean
+    # two-lobe surface. A spherical annulus cannot wrap a lobe, so body-fitted
+    # shells need the spheres.
     #
-    # ⚠ It changes the EXCISED REGION, so a `two_spheres` run is a different
-    # problem from a lobe run and their errors are not comparable. The shell's
-    # reference must be an exact-interior run with `two_spheres` ALSO set.
+    # ⚠ This sets the EXCISED REGION, so runs with and without it are different
+    # problems and their errors are not comparable.
     two_spheres::Bool
     shell_interface::Bool   # Cartesian cut surface is the SBP-SAT interface to the shells
     shell_interior::Bool    # excised band filled from the shells' own volume solution
@@ -87,7 +81,7 @@ supports_hyperboloidal_reference(ic::BinaryScalarChargeIC) = iszero(ic.m)
 function BinaryScalarChargeIC(; q=1.0, R=100/6, ω=0.75/(100/6), φ=0.0, m=default_mass(),
                                  t_lookback=200.0, n_panels=64, quad_order=8, seed=:eternal,
                                  absorbing_boundary=false, absorber_Z=1.0,
-                                 two_spheres=false, shell_interface=false,
+                                 two_spheres=true, shell_interface=false,
                                  shell_interior=false)
     @smart_assert seed in (:eternal, :zero) "seed must be :eternal or :zero (got $seed)"
     seedmode = seed === :eternal ? EternalSeed : ZeroSeed
@@ -134,8 +128,7 @@ end
                             ExactExcisionBC()
 
 # The excised geometry, and with it the level set, the shell count and the
-# donor-slot layout. `TwoSpheres` only when asked; the harmonic-mean lobes stay
-# the default so no existing binary result moves.
+# donor-slot layout.
 @inline excision_geometry(ic::BinaryScalarChargeIC) =
     ic.two_spheres ? TwoSpheres() : HarmonicMeanLobes()
 
@@ -675,8 +668,8 @@ function excision_safety_checks(ic::BinaryScalarChargeIC, params, op)
         gap_inner = 2*sqrt(R*(R - r_exc))
         x_out = (-(d-r_exc) + sqrt((d-r_exc)^2 + 2*r_exc*d)) / 2
     end
-    @smart_assert gap_inner >= margin "the two excised regions leave a gap of $(gap_inner) between them, below the stencil margin $(margin)"
-    @smart_assert l/2 - (R + x_out) >= margin "an excised region reaches within $(l/2 - (R + x_out)) of the cube edge, below the stencil margin $(margin)"
+    @smart_assert gap_inner >= margin "the two excised regions leave a gap of $(gap_inner) between them, below the stencil margin $(margin); increase n or reduce r_exc"
+    @smart_assert l/2 - (R + x_out) >= margin "an excised region reaches within $(l/2 - (R + x_out)) of the cube edge, below the stencil margin $(margin); increase n or l, or reduce r_exc"
 
     # Boundary-motion CFL, same form as the single-sphere check.
     @smart_assert R*ic.ω*ht/h <= 1

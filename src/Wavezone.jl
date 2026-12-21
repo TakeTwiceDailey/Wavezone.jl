@@ -122,8 +122,8 @@ include("diagnostics/layer_energy.jl")
 include("diagnostics/scri_error.jl")
 include("diagnostics/live_history.jl")
 
-# Per-timestep core kernels (SAT boundary terms, RHS, face sync, error/
-# extrapolation), each taking the active operator/initial-condition as
+# Per-timestep core kernels (SAT boundary terms, RHS, face sync, error
+# norms), each taking the active operator/initial-condition as
 # explicit arguments rather than closing over module-level constants.
 include("core/boundary.jl")
 include("core/components.jl")

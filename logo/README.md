@@ -16,9 +16,9 @@ It needs `fontTools` (with `brotli`), Pillow and `python3-gi` with GdkPixbuf/lib
 
 | Use | File |
 |---|---|
-| README header (light theme) | `wavezone-lockup-horizontal.svg` (or `wavezone-logo.svg` for the mark alone) |
-| README header (dark theme) | `wavezone-lockup-horizontal-dark.svg`, via `<picture>` / `prefers-color-scheme` (see below) |
-| Documenter.jl docs | `wavezone-logo.svg` as `docs/src/assets/logo.svg`, `wavezone-logo-dark.svg` as `docs/src/assets/logo-dark.svg` |
+| README header (light theme) | `wavezone-lockup-tagline.svg` |
+| README header (dark theme) | `wavezone-lockup-tagline-dark.svg`, via `<picture>` / `prefers-color-scheme` (see below) |
+| Docs site | in `docs/src/public/`: `wavezone-logo-small.svg` and `-small-dark` as `logo-small.svg` and `logo-small-dark.svg` (top bar), `wavezone-lockup-tagline.svg` and `-dark` (home page) |
 | Favicon | `favicon.ico` (16, 32 and 48 px), or `png/wavezone-logo-small-32.png` |
 | GitHub avatar / app icon | `png/wavezone-icon-1024.png` (light) or `png/wavezone-icon-dark-1024.png` |
 | GitHub social preview (Settings → Social preview) | `wavezone-social-light.png` or `wavezone-social-dark.png` (1280 × 640) |
@@ -28,8 +28,8 @@ It needs `fontTools` (with `brotli`), Pillow and `python3-gi` with GdkPixbuf/lib
 
 ```html
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="logo/wavezone-lockup-horizontal-dark.svg">
-  <img alt="Wavezone.jl" src="logo/wavezone-lockup-horizontal.svg" width="420">
+  <source media="(prefers-color-scheme: dark)" srcset="logo/wavezone-lockup-tagline-dark.svg">
+  <img alt="Wavezone.jl" src="logo/wavezone-lockup-tagline.svg" width="650">
 </picture>
 ```
 

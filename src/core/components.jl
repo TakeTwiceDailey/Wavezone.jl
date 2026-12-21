@@ -97,8 +97,5 @@ end
                                       params,αs,sid,inds,cart,t,
                                       component(Udl,μ),component(Udr,μ),rl,rr),Val(4))...)
 
-@inline BC_replace(ic,Uf::PotentialState,params,inds,cart,t) =
-    pack_potential(ntuple(μ->BC_replace(ComponentIC(ic,μ),component(Uf,μ),
-                                        params,inds,cart,t),Val(4))...)
 @inline hyperboloidal_fU(c::ComponentIC,x_tau,coeff) =
     component(hyperboloidal_fU(c.ic,x_tau,coeff),c.μ)

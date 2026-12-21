@@ -107,7 +107,7 @@ end
             for block in 1:6, pi_ in 1:g.params.na3, qi in 1:g.params.na3
                 x = g.geom3.Λ[block,g.params.nr3,pi_,qi].x
                 Ui = WO.cube_interp(g.Us[1],g.params,x[1],x[2],x[3],
-                                    WO.RING_WINDOW == "outward" ? x : nothing, Val(deg))
+                                    x, Val(deg))
                 Ue = ex(x...)
                 err = max(err, maximum(abs, Tuple(Ui) .- Tuple(Ue))); scale = max(scale, abs(Ue.ψ))
             end
@@ -159,10 +159,8 @@ end
         mkg(g) = WO.Params(n=n2, l=l2, tmax=1.0, CFL=0.3, excise=true, r_exc=R_in + 2*h2,
                            R_orbit=0.0, outer_layers=false, inner_shell=true, nr=9,
                            R3_in=R_in, R3_out=R_in + (2 + g)*h2, nr3=11, na3=13, shell_overlap=true)
-        if WO.RING_WINDOW == "outward"
-            @test WO.overlap_safety_checks(mkg(1.8), op) === nothing
-            @test_throws Exception WO.overlap_safety_checks(mkg(1.7), op)
-        end
+        @test WO.overlap_safety_checks(mkg(1.8), op) === nothing
+        @test_throws Exception WO.overlap_safety_checks(mkg(1.7), op)
     end
 
     @testset "even-degree windows center on the nearest node" begin
@@ -171,10 +169,8 @@ end
         # is never more than half a cell from its middle node.
         e = WO.window_lo_expr(:f, 2)
         g = eval(:(f -> $e))
-        if WO.EVEN_WINDOW == "nearest"
-            @test Base.invokelatest(g, 10.7) == 10     # round(10.7) - 1 = 10: nodes 10,11,12, center 11
-            @test Base.invokelatest(g, 10.3) == 9      # round(10.3) - 1 =  9: nodes  9,10,11, center 10
-        end
+        @test Base.invokelatest(g, 10.7) == 10     # round(10.7) - 1 = 10: nodes 10,11,12, center 11
+        @test Base.invokelatest(g, 10.3) == 9      # round(10.3) - 1 =  9: nodes  9,10,11, center 10
         @test Base.invokelatest(eval(:(f -> $(WO.window_lo_expr(:f, 3)))), 10.3) == 9   # odd: floor - 1
     end
 

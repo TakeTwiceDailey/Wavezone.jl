@@ -241,21 +241,14 @@ end
         @test W.interior_fill(ic3) isa W.ShellInterior
         n, h, l = f.params.n, f.params.h, f.params.l
         op = f.op
-        floor_ = W.fill_floor(op)
+        floor_ = min(W.region_alpha_min(op), -0.5)   # half a cell, or as deep as a closure reads
 
         # Interpolating the shell (seeded exact) at a band point must reproduce
         # the exact field to the interpolation's own accuracy -- this is the
         # quantity `excised_state(::ShellInterior, ...)` returns.
-        # ⚠ THE CUT IS GEOMETRIC NOW, not `fill_floor`. The fill covers
-        # everything the SHELL covers, down to `R3_in`, and returns Zero only
-        # inside that -- where the interpolation window would clamp and
-        # extrapolate past its own nodes.
-        #
-        # The old half-cell `fill_floor` split was INHERITED from
-        # `ExtrapolatedInterior` and cost the entire convergence order on the
-        # moving binary: with exact state AND rate and the deep region zeroed,
-        # order 0.662; with it filled, 2.906 and bit-identical to
-        # `ExactInterior` on all five rungs.
+        # The cut is geometric: the fill covers everything the SHELL covers, down
+        # to `R3_in`, and returns Zero only inside that, where the interpolation
+        # window would clamp and extrapolate past its own nodes.
         worst = 0.0; nband = 0; ndeep = 0; nrecovered = 0
         for zi in 1:n, yi in 1:n, xi in 1:n
             φ = f.Φ[xi,yi,zi]

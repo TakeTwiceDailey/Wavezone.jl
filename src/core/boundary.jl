@@ -314,13 +314,8 @@ Base.@propagate_inbounds @inline function SAT_line(op,ic,Uslice,params,αs,sid,i
     εl = rl*tau_sat(op)*elq*boundary_weight(op,αl,sid)/evalpoly(αl,Halpha_table(op)[sid])/h
     εr = rr*tau_sat(op)*erq*boundary_weight(op,αr,sid)/evalpoly(αr,Halpha_table(op)[sid])/h
 
-    # Moving-boundary SAT scaling by the incoming characteristic speed
-    # relative to the moving crossing (thesis §1.4.3's τ=|c⁻| rule, would
-    # reduce to ×1 when crossing_velocity=0) -- disabled, found unstable.
-    # Guarded by elq/erq so a
-    # disabled side's (extrapolated) crossing position is never evaluated.
-    # elq == 1 && (εl *= abs(1 + crossing_velocity(ic,(@Vec [xl,yl,zl]),t,params,cart)))
-    # erq == 1 && (εr *= abs(1 - crossing_velocity(ic,(@Vec [xr,yr,zr]),t,params,cart)))
+    # The penalty is not scaled by the crossing's speed: scaling it by the
+    # incoming characteristic speed relative to a moving crossing is unstable.
 
     # Second constraint-damping term (see SAT_out's comment, this file):
     # +ε*con_damp*ψ on each branch, using that branch's own ψ.
@@ -334,56 +329,6 @@ Base.@propagate_inbounds @inline function SAT_line(op,ic,Uslice,params,αs,sid,i
     return StateVector(0,SATi...,SATΨ)
 
 end
-
-# Dead code: only extrapolate! (disabled everywhere) calls this. Unlike
-# SAT_out/SAT_line/SAT_interface, it does NOT carry the constraint-damping
-# characteristic correction, since it operates in *rate* space (∂tfU, not
-# fU) and Lindblom Eq. 33's -γ2ψ term would need re-deriving as its own time
-# derivative (-γ2*∂tψ = +γ2Ψ) -- revisit if extrapolate! is ever re-enabled.
-Base.@propagate_inbounds @inline function BC_replace(ic,Uf,params,inds,cart,t)
-
-    @unpack h, n, l = params
-
-    s = @Vec [zero(Data.Number),cart[1],cart[2],cart[3]]
-
-    n_ = @Vec [-one(Data.Number),zero(Data.Number),zero(Data.Number),zero(Data.Number)]
-
-    nup = @Vec [one(Data.Number),zero(Data.Number),zero(Data.Number),zero(Data.Number)]
-
-    ℓ = (n_ + s)/sqrt(2*one(Data.Number))
-    k = (n_ - s)/sqrt(2*one(Data.Number))
-
-    ℓup = (nup + s)/sqrt(2*one(Data.Number))
-    kup = (nup - s)/sqrt(2*one(Data.Number))
-
-    δ = one(FourTensor)
-
-    σ = FourTensor((μ,ν) -> δ[μ,ν] + k[μ]*ℓup[ν] + ℓ[μ]*kup[ν]) # μ down, ν up
-
-    ψ,ψx,ψy,ψz,Ψ = Uf.ψ,Uf.ψx,Uf.ψy,Uf.ψz,Uf.Ψ
-
-    ∂ψ = @Vec [-Ψ,ψx,ψy,ψz] # down
-
-    Up = (@einsum kup[α]*∂ψ[α])
-    U0 = @einsum  σ[α,β]*∂ψ[β]
-
-    x,y,z = coord(inds,h,l)
-
-    xμ = @Vec [t,x,y,z]
-
-    Uexact = ∂tfU(ic,xμ)
-
-    ∂ψexact = @Vec [-Uexact.Ψ,Uexact.ψx,Uexact.ψy,Uexact.ψz] # down
-
-    UmBC = @einsum ℓup[μ]*∂ψexact[μ]
-
-    ΨBC  = -(Up + UmBC)/sqrt(2*one(Data.Number))
-    ∂ψBC =  U0 - k*UmBC - ℓ*Up
-
-    return StateVector(ψ,∂ψBC[2],∂ψBC[3],∂ψBC[4],ΨBC)
-
-end
-
 
 @inline function _cross_components(a,b)
     return (a[2]*b[3]-a[3]*b[2],

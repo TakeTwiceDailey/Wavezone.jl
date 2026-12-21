@@ -90,11 +90,6 @@ const INBOUNDS = true
 using Preferences
 const USE_GPU = @load_preference("backend", "CPU") == "GPU"
 const PRECISION = @load_preference("precision", "Float64") == "Float32" ? Float32 : Float64
-# DP9-4's dissipation coefficient (`eps_diss(::DP94)`), default 1. A compile-time constant like the
-# backend, so set it from a SEPARATE environment's LocalPreferences.toml (`dp94_eps_diss = 2.0`),
-# never in a shared one that queued runs also load. 2 is what the 2D overlap test bed needs to keep
-# the moving cut stable at large cut radii (measured 2026-10-31).
-const DP94_EPS_DISS = Float64(@load_preference("dp94_eps_diss", 1.0))
 
 ParallelStencil.@reset_parallel_stencil()
 

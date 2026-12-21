@@ -1,11 +1,9 @@
 module DP94Impl
 
-using ..Wavezone: Data, stencil_id, DP94_EPS_DISS
+using ..Wavezone: Data, stencil_id
 using StaticArrays, LinearAlgebra, Parameters, RootSolvers
 
 # ψu, vx, vy, vz, vs, vp, vq are defined once in src/physics.jl (shared by every operator).
-
-const OPERATOR_NAME = "D_9-4"
 
 # stencil_width is the width of the widest boundary-closure stencil row,
 # used uniformly for interior points too (a narrower interior-only stencil
@@ -30,8 +28,7 @@ const αmax =  Data.Number(1//3)
 
 const τSAT = one(Data.Number)
 
-# Default 1; the "dp94_eps_diss" preference overrides it (src/backend.jl).
-const ϵdiss = Data.Number(DP94_EPS_DISS)
+const ϵdiss = one(Data.Number)
 
 const offsets = @SMatrix [
      1   2   3   4   5   6   7   8   9  10  11  12  ; 
@@ -232,9 +229,6 @@ const e_coeffs = @SMatrix [
      el1    val(0)     val(0)  val(0) val(0) val(0)   val(0)     val(0)     val(0)   el5      el4    el3      el2   
 ] 
 
-const elext = @SVector Data.Number[0,4,-6,4,-1,0,0,0,0,0,0,0,0]
-const erext = @SVector Data.Number[0,0,0,0,0,0,0,0,0,-1,4,-6,4]
-
 const B11 = @SVector Data.Number[-1, -(25//6), -(1045//144), -(995//144), -(2273//576), -(25//18), -(85//288), -(5//144), -(1//576)]
 const B12 = @SVector Data.Number[0, 4, 38//3, 589//36, 203//18, 649//144, 151//144, 19//144, 1//144] 
 const B13 = @SVector Data.Number[0, -3, -11, -(781//48), -(403//32), -(133//24), -(67//48), -(3//16), -(1//96)]
@@ -331,11 +325,6 @@ Base.@propagate_inbounds @inline function Dc_9_4(f,Uslice,intl::Tuple,intr::Tupl
     sum(coeffs .* f.(Uslice))/Hii
 end
 
-Base.@propagate_inbounds @inline function Dc_9_4(f,Uslice,Λslice,n::Int,k) # Ninth order accurate stencil in interior
-    sid = stencil_id(k, n, boundary_width)
-    sum(Dc_coeffs[sid,:] .* f.(Uslice,Λslice))
-end
-
 Base.@propagate_inbounds @inline function Dc_9_4(f,Uslice,Λislice,Sslice,n::Int,k) # centered, Λ-aware (BDiv)
     sid = stencil_id(k, n, boundary_width)
     sum(Dc_coeffs[sid,:] .* f.(Uslice,Λislice,Sslice))
@@ -375,56 +364,16 @@ Base.@propagate_inbounds @inline function Dcx(f,Ux,h,n,xi)  # x-derivative
     Dc_9_4(f,Ux,n,xi)/h
 end
 
-Base.@propagate_inbounds @inline function Dcy(f,Uy,h,n,yi)  # y-derivative
-    Dc_9_4(f,Uy,n,yi)/h
-end
-
-Base.@propagate_inbounds @inline function Dcz(f,Uz,h,n,zi)  # z-derivative
-    Dc_9_4(f,Uz,n,zi)/h
-end
-
 Base.@propagate_inbounds @inline function Dcx(f,Ux,intl,intr,h,xi)  # x-derivative
     Dc_9_4(f,Ux,intl,intr,xi)/h
-end
-
-Base.@propagate_inbounds @inline function Dcy(f,Uy,intl,intr,h,yi)  # y-derivative
-    Dc_9_4(f,Uy,intl,intr,yi)/h
-end
-
-Base.@propagate_inbounds @inline function Dcz(f,Uz,intl,intr,h,zi)  # z-derivative
-    Dc_9_4(f,Uz,intl,intr,zi)/h
 end
 
 Base.@propagate_inbounds @inline function BDpp(f,Bslice,Λislice,Sslice,h,n,pi)  # p-derivative on boundary
     return Dp_9_4(f,Bslice,Λislice,Sslice,n,pi)/h
 end
 
-Base.@propagate_inbounds @inline function BDcp(f,Bslice,Λslice,h,n,pi)  # p-derivative on boundary
-    return Dc_9_4(f,Bslice,Λslice,n,pi)/h
-end
-
 Base.@propagate_inbounds @inline function BDcp(f,Bslice,Λislice,Sslice,h,n,pi)  # p-derivative on boundary (centered)
     return Dc_9_4(f,Bslice,Λislice,Sslice,n,pi)/h
-end
-
-Base.@propagate_inbounds @inline function BDcq(f,Bslice,Λslice,h,n,qi)  # q-derivative on boundary
-    return Dc_9_4(f,Bslice,Λslice,n,qi)/h
-end
-
-Base.@propagate_inbounds @inline function BDcp(f,Bslice,h,n,pi)  # p-derivative on boundary
-    return Dc_9_4(f,Bslice,n,pi)/h
-end
-
-Base.@propagate_inbounds @inline function BDcq(f,Bslice,h,n,qi)  # q-derivative on boundary
-    return Dc_9_4(f,Bslice,n,qi)/h
-end
-
-Base.@propagate_inbounds @inline function BDcs(f,Bslice,hρ,nr,ρi)  # s-derivative on boundary
-    return Dc_9_4(f,Bslice,nr,ρi)/hρ
-end
-
-Base.@propagate_inbounds @inline function BDcs(f,Bslice,Λslice,hρ,nr,ρi)  # s-derivative on boundary
-    return Dc_9_4(f,Bslice,Λslice,nr,ρi)/hρ
 end
 
 Base.@propagate_inbounds @inline function zero_interpolation(ϕ,inds,dir)
@@ -471,8 +420,6 @@ Halpha_table(::DP94)     = @table DP94Impl.Hα
 B_table(::DP94)         = @table DP94Impl.Bα
 sat_zero_range_l(::DP94) = @table DP94Impl.SAT_zero_range_l
 sat_zero_range_r(::DP94) = @table DP94Impl.SAT_zero_range_r
-elext_table(::DP94)      = @table DP94Impl.elext
-erext_table(::DP94)      = @table DP94Impl.erext
 
 Base.@propagate_inbounds @inline grad1d(::Asymmetric{DP94}, f, Uslice, h, n, i) = DP94Impl.Dmx(f, Uslice, h, n, i)
 Base.@propagate_inbounds @inline grad1d(::Asymmetric{DP94}, f, Uslice, intl, intr, h, i) = DP94Impl.Dmx(f, Uslice, intl, intr, h, i)

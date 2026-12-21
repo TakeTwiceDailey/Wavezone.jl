@@ -19,9 +19,8 @@
 # are re-found from the level set every stage. What is given up is the mortar's
 # adjointness; no energy estimate is claimed for either coupling.
 
-# Transfer degree: `overlap_degree(op)` (the boundary order b, preference
-# override `overlap_degree`); window placement: `window_lo_expr` and
-# `RING_WINDOW` (all in src/operators/abstract.jl).
+# Transfer degree: `overlap_degree(op)` (the boundary order b); placement of
+# centered windows: `window_lo_expr` (both in src/operators/abstract.jl).
 
 """
     cube_interp(U, params, x, y, z, [side,] ::Val{deg}) -> state
@@ -34,10 +33,9 @@ into the grid), for the same GPU reasons.
 Without `side` (or `side === nothing`) the window is centered (`window_lo_expr`).
 With a 3-vector `side`, the window is ONE-SIDED per axis: it starts at the node
 at or below the point and extends toward +index where `side[a] ≥ 0`, and ends at
-the node at or above it and extends toward -index otherwise (`RING_WINDOW`'s
-outward rule). The point stays inside the window either way, so this is still
-interpolation. Only the window's offset varies with `side`, never its shape
-(the src/backend.jl rule).
+the node at or above it and extends toward -index otherwise. The point stays
+inside the window either way, so this is still interpolation. Only the window's
+offset varies with `side`, never its shape (the src/backend.jl rule).
 """
 @inline cube_interp(U, params, x, y, z, v::Val) = cube_interp(U, params, x, y, z, nothing, v)
 Base.@propagate_inbounds @generated function cube_interp(U, params, x, y, z, side, ::Val{deg}) where deg
@@ -174,10 +172,12 @@ quadrature, which this coupling does not use).
     inds = (block, nr3, pi, qi)
     pt = Λ[inds...]
     cov = interface_boundary_covector(pt, Val(:radial), 1)
-    # RING_OUTWARD is a compile-time Bool, so only one branch survives.
-    side = RING_OUTWARD ? cov : nothing
+    # The window extends AWAY from the body from the ring node, on the side given
+    # by `cov`, so every node it reads is an active cube point whatever the
+    # degree (`overlap_safety_checks`). A centered window would read cells the
+    # shell itself fills, closing a shell -> band -> ring -> shell loop.
     Uc = cube_interp(U, params, pt.x[1] + xoff[1], pt.x[2] + xoff[2], pt.x[3] + xoff[3],
-                     side, Val(overlap_degree(op)))
+                     cov, Val(overlap_degree(op)))
     γ2 = params.con_damp*damp_scale_shell(params.damp_peak, params, pt.x)
     Os[end][inds...] += SAT_interface(axis_op(op, Val(:radial)), Os[1][inds...], Uc, cov, params, vb, γ2)
     return
@@ -191,22 +191,15 @@ Geometry the overset coupling needs:
   * the cube's sphere lies inside the shell, `R3_in < r_exc < R3_out`;
   * the cube's reads inside r_exc, up to `cube_read_depth(op)*h` deep within a
     step, stay inside the shell's data, `r_exc - R3_in ≥ cube_read_depth(op)*h`;
-  * the ring's cube windows read only ACTIVE cube points (outward window,
-    `RING_WINDOW`): every node lies at `≥ R3_out - √3 h` from the center, so
-    `R3_out - √3 h > r_exc`. Under the centered control window (half-width
-    `(deg+1)/2*h`, `√3` times that diagonally) the former, weaker rule applies:
-    at most two cells into the shell-filled band, `R3_out - √3(deg+1)h/2 ≥ r_exc - 2h`.
+  * the ring's cube windows read only ACTIVE cube points (outward
+    window): every node lies at `≥ R3_out - √3 h` from the center, so
+    `R3_out - √3 h > r_exc`.
 """
 function overlap_safety_checks(params, op)
     @unpack R3_in, R3_out, r_exc, h = params
     @smart_assert R3_in < r_exc < R3_out "overset coupling needs the cube's sphere inside the shell: R3_in=$R3_in < r_exc=$r_exc < R3_out=$R3_out"
     reach = cube_read_depth(op)*h
     @smart_assert r_exc - R3_in >= reach "the cube's reads reach $(reach) inside r_exc=$(r_exc), below the shell's R3_in=$(R3_in): lower R3_in, raise R3_out, or reduce shell_gap"
-    if RING_WINDOW == "outward"
-        @smart_assert R3_out - sqrt(3)*h > r_exc "the ring's outward cube windows reach to R3_out - √3h = $(R3_out - sqrt(3)*h), not outside the cube's sphere r_exc=$(r_exc), so they would read inactive (shell-filled) points: increase shell_gap above √3"
-    else
-        w = (overlap_degree(op) + 1)/2*h
-        @smart_assert R3_out - sqrt(3)*w >= r_exc - 2h "the ring's cube interpolation stencils (diagonal half-width $(sqrt(3)*w)) reach more than two cells below the cube's sphere r_exc=$(r_exc): increase shell_gap"
-    end
+    @smart_assert R3_out - sqrt(3)*h > r_exc "the ring's outward cube windows reach to R3_out - √3h = $(R3_out - sqrt(3)*h), not outside the cube's sphere r_exc=$(r_exc), so they would read inactive (shell-filled) points: increase shell_gap above √3"
     return nothing
 end

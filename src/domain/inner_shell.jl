@@ -599,12 +599,11 @@ function inner_shell_safety_checks(ic, params, op)
         @smart_assert l/2 - (R_orbit + r_exc) >= margin "the cube's cut sphere r_exc=$r_exc leaves $(l/2-(R_orbit+r_exc)) to the cube seam, below the stencil margin $margin"
         # What reaches past R3_out is the ring's cube interpolation
         # (`shell_overlap_update!`): a (deg+1)^3 window that extends deg cells
-        # outward from the ring node (outward window, RING_WINDOW), or
-        # (deg+1)/2 cells either way (centered control), √3 that diagonally.
+        # outward from the ring node, √3 that diagonally.
         # It must lie inside the cube, so the window is never clamped against
         # the face. One more cell of slack.
         deg = overlap_degree(op)
-        reach = (sqrt(3)*(RING_WINDOW == "outward" ? deg : (deg+1)/2) + 1)*h
+        reach = (sqrt(3)*deg + 1)*h
         @smart_assert l/2 - (R_orbit + R3_out) >= reach "the shell's outer ring R3_out=$R3_out leaves $(l/2-(R_orbit+R3_out)) to the cube face, below its interpolation reach $reach"
     else
         # Mortar: the cut surface IS R3_out.
@@ -613,8 +612,7 @@ function inner_shell_safety_checks(ic, params, op)
 
     # Transfer (iii) fills everything the SHELL covers, down to `R3_in`, and
     # returns Zero inside it -- so it can no longer extrapolate past the inner
-    # surface by construction, and the old `fill_floor`-based form of this
-    # assert no longer describes anything. What matters instead is whether the
+    # surface by construction. What matters is whether the
     # shell is thick enough to cover what the CUBE READS.
     #
     # ⚠ THAT DEPTH IS MEASURED, NOT DERIVED, and the distinction is live.

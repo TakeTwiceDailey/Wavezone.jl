@@ -150,8 +150,6 @@ Halpha_table(::Asymmetric{K})     where K = Halpha_table(K())
 B_table(::Asymmetric{K})          where K = B_table(K())
 sat_zero_range_l(::Asymmetric{K}) where K = sat_zero_range_l(K())
 sat_zero_range_r(::Asymmetric{K}) where K = sat_zero_range_r(K())
-elext_table(::Asymmetric{K})      where K = elext_table(K())
-erext_table(::Asymmetric{K})      where K = erext_table(K())
 
 Base.@propagate_inbounds @inline dissipation1d(::Asymmetric{K}, Uslice, n, i) where K = dissipation1d(K(), Uslice, n, i)
 Base.@propagate_inbounds @inline dissipation1d(::Asymmetric{K}, Uslice, intl, intr, i) where K = dissipation1d(K(), Uslice, intl, intr, i)
@@ -240,68 +238,24 @@ converges at. The former fixed degree 5 exceeded that by
 shell gap. Measured in the 2D testbed (2026-11-18, six
 rungs each): degree b against 5 changed no order and no
 long-run stability for any of the three operators.
-
-The `overlap_degree` preference (default 0 = this per-operator rule) overrides
-it with a fixed degree for control runs; set it from a separate environment's
-LocalPreferences.toml.
 """
-const OVERLAP_DEGREE_PREF = @load_preference("overlap_degree", 0)
-(OVERLAP_DEGREE_PREF isa Integer && OVERLAP_DEGREE_PREF >= 0) ||
-    error("the overlap_degree preference must be 0 (per operator) or a positive integer, got $(OVERLAP_DEGREE_PREF)")
-overlap_degree(op) = OVERLAP_DEGREE_PREF == 0 ? boundary_order(op) : OVERLAP_DEGREE_PREF
+overlap_degree(op) = boundary_order(op)
 
 """
-    EVEN_WINDOW, window_lo_expr(f, deg)
+    window_lo_expr(f, deg)
 
 Where an interpolation window of `deg+1` nodes starts, as an expression in the
 fractional 1-based node index `f`. It is used by the `@generated` interpolants:
 the fill, its directional derivative, and both overset transfers.
 
 Odd degrees (an even node count) are centered, `floor(f) - (deg-1)/2`, so the
-point lies in the middle cell. An even degree cannot be centered on a cell. The
-former rule used the same formula, which puts the point in the FIRST of the two
-middle cells: a fixed bias toward +index in every logical direction, with an
-error constant that depends on the lattice direction.
-
-`"nearest"` (default) centers the window on the nearest node instead,
-`round(f) - deg/2`, so the point is at most half a cell from the window's
-center. `"low"` restores the former rule for control runs (`even_window`
-preference).
+point lies in the middle cell. An even degree cannot be centered on a cell; its
+window is centered on the nearest node, `round(f) - deg/2`, so the point is at
+most half a cell from the window's center.
 """
-const EVEN_WINDOW = @load_preference("even_window", "nearest")
-EVEN_WINDOW in ("nearest", "low") ||
-    error("the even_window preference must be \"nearest\" or \"low\", got $(EVEN_WINDOW)")
-window_lo_expr(f, deg) = (iseven(deg) && EVEN_WINDOW == "nearest") ?
+window_lo_expr(f, deg) = iseven(deg) ?
     :(unsafe_trunc(Int, floor($f + 0.5)) - $(deg ÷ 2)) :
     :(unsafe_trunc(Int, floor($f)) - $((deg - 1) ÷ 2))
-
-"""
-    RING_WINDOW
-
-How the shell's outer ring places its cube interpolation window
-(`shell_overlap_update!`, preference `ring_window`).
-
-  * `"outward"` (default): in each axis the window starts at the node next to
-    the ring node and extends AWAY from the body, on the side given by the sign
-    of the ring's outward radial covector. Every node it reads is then at most
-    one cell nearer the body per axis than the ring node, so at distance
-    `≥ R3_out - √3 h` from the center. With `R3_out - √3 h > r_exc` the ring
-    therefore reads only ACTIVE cube points, whatever the degree.
-  * `"centered"`: the former rule, for control runs.
-
-The centered window reaches `√3 (deg+1)h/2` toward the body. At degree 5 and a
-`4h` gap it read about 0.2% of its values from the band the shell itself fills,
-a shell → band → ring → shell loop. That loop measured harmless in 2D, but the
-outward window removes it by construction. The ring node lies in the outward
-window's first cell, so the transfer is still interpolation, with a larger
-(one-sided) error constant.
-"""
-const RING_WINDOW = @load_preference("ring_window", "outward")
-RING_WINDOW in ("outward", "centered") ||
-    error("the ring_window preference must be \"outward\" or \"centered\", got $(RING_WINDOW)")
-# As a Bool constant for the kernels: a String comparison is a runtime call that
-# need not fold, and a Union{Nothing,covector} `side` would box on the GPU.
-const RING_OUTWARD = RING_WINDOW == "outward"
 
 operator_name(::Centered{K})    where K = operator_name(K()) * "_centered"
 stencil_width(::Centered{K})    where K = stencil_width(K())
@@ -316,8 +270,6 @@ Halpha_table(::Centered{K})     where K = Halpha_table(K())
 B_table(::Centered{K})          where K = B_table(K())
 sat_zero_range_l(::Centered{K}) where K = sat_zero_range_l(K())
 sat_zero_range_r(::Centered{K}) where K = sat_zero_range_r(K())
-elext_table(::Centered{K})      where K = elext_table(K())
-erext_table(::Centered{K})      where K = erext_table(K())
 
 Base.@propagate_inbounds @inline dissipation1d(::Centered{K}, Uslice, n, i) where K = dissipation1d(K(), Uslice, n, i)
 Base.@propagate_inbounds @inline dissipation1d(::Centered{K}, Uslice, intl, intr, i) where K = dissipation1d(K(), Uslice, intl, intr, i)
@@ -339,30 +291,6 @@ operator_type_name(::AsymmetricOperator) = "asymmetric"
 # point isn't prematurely zeroed out if any axis's operator would still want
 # to extrapolate it. A plain operator just answers its own alpha_range.
 @inline region_alpha_min(op::AbstractSpatialOperator) = alpha_range(op)[1]
-
-# Half a cell. The depth of the band the excised fill MAINTAINS: cells shallower
-# than this are kept current, deeper ones are not read by any live stencil.
-const FILL_LAYER = 1//2
-
-"""
-    fill_floor(op)
-
-Depth, in cells of the level set, below which an excised cell is outside the
-maintained band.
-
-⚠ NOT an extrapolation constant, though it lived in the retired
-`ExtrapolatedInterior` fill. It names a property
-of the OPERATOR -- how far inside the surface a closure can still read -- and
-the shell fill uses it to decide which cells may be under-relaxed against a
-previous value and which have arrived from the deep region with no meaningful
-history.
-
-⚠ It is NOT the shell fill's own cut. `ShellInterior` fills all the way to
-`R3_in` on a geometric test; cutting it at `fill_floor` instead was an
-INHERITED half-cell constant that was never re-derived for the shell, and it
-held the moving-binary ladder at order 0.903 against 2.944 once removed.
-"""
-@inline fill_floor(op) = min(region_alpha_min(op), -Data.Number(FILL_LAYER))
 
 """
     cube_read_depth(op)

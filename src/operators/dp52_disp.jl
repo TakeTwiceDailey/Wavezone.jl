@@ -4,8 +4,6 @@ using ..Wavezone: Data, stencil_id
 using StaticArrays, LinearAlgebra, Parameters, RootSolvers
 
 
-const OPERATOR_NAME = "D_5-2_disp"
-
 const stencil_width = 9 # maximum width of the stencil in the interior
 const boundary_width = 4
 
@@ -133,9 +131,6 @@ const e_coeffs = @SMatrix [
      el1    val(0) val(0) val(0) val(0) val(0) val(0)    el3  el2   
 ] 
 
-const elext = @SVector Data.Number[0,2,-1,0,0,0,0,0,0]
-const erext = @SVector Data.Number[0,0,0,0,0,0,0,-1,2]
-
 const B11 = @SVector Data.Number[-1, -3, -13//4, -3//2, -1//4]
 const B12 = @SVector Data.Number[0, 2, 4, (5//2), (1//2)] 
 const B13 = @SVector Data.Number[0, -1//2, -5//4, -1, -1//4]
@@ -215,11 +210,6 @@ Base.@propagate_inbounds @inline function Dc_5_2(f,Uslice,intl::Tuple,intr::Tupl
     sum(coeffs .* f.(Uslice))/Hii
 end
 
-Base.@propagate_inbounds @inline function Dc_5_2(f,Uslice,Λslice,n::Int,k) # Fifth order accurate stencil in interior
-    sid = stencil_id(k, n, boundary_width)
-    sum(Dc_coeffs[sid,:] .* f.(Uslice,Λslice))
-end
-
 Base.@propagate_inbounds @inline function Dc_5_2(f,Uslice,Λislice,Sslice,n::Int,k) # centered, Λ-aware (BDiv)
     sid = stencil_id(k, n, boundary_width)
     sum(Dc_coeffs[sid,:] .* f.(Uslice,Λislice,Sslice))
@@ -259,24 +249,8 @@ Base.@propagate_inbounds @inline function Dcx(f,Ux,h,n,xi)  # x-derivative
     Dc_5_2(f,Ux,n,xi)/h
 end
 
-Base.@propagate_inbounds @inline function Dcy(f,Uy,h,n,yi)  # y-derivative 
-    Dc_5_2(f,Uy,n,yi)/h
-end
-
-Base.@propagate_inbounds @inline function Dcz(f,Uz,h,n,zi)  # z-derivative
-    Dc_5_2(f,Uz,n,zi)/h
-end
-
 Base.@propagate_inbounds @inline function Dcx(f,Ux,intl,intr,h,xi)  # x-derivative
     Dc_5_2(f,Ux,intl,intr,xi)/h
-end
-
-Base.@propagate_inbounds @inline function Dcy(f,Uy,intl,intr,h,yi)  # y-derivative
-    Dc_5_2(f,Uy,intl,intr,yi)/h
-end
-
-Base.@propagate_inbounds @inline function Dcz(f,Uz,intl,intr,h,zi)  # z-derivative
-    Dc_5_2(f,Uz,intl,intr,zi)/h
 end
 
 
@@ -285,32 +259,8 @@ Base.@propagate_inbounds @inline function BDpp(f,Bslice,Λislice,Sslice,h,n,pi) 
     return Dp_5_2(f,Bslice,Λislice,Sslice,n,pi)/h
 end
 
-Base.@propagate_inbounds @inline function BDcp(f,Bslice,Λslice,h,n,pi)  # p-derivative on boundary
-    return Dc_5_2(f,Bslice,Λslice,n,pi)/h
-end
-
 Base.@propagate_inbounds @inline function BDcp(f,Bslice,Λislice,Sslice,h,n,pi)  # p-derivative on boundary (centered)
     return Dc_5_2(f,Bslice,Λislice,Sslice,n,pi)/h
-end
-
-Base.@propagate_inbounds @inline function BDcq(f,Bslice,Λslice,h,n,qi)  # q-derivative on boundary
-    return Dc_5_2(f,Bslice,Λslice,n,qi)/h
-end
-
-Base.@propagate_inbounds @inline function BDcp(f,Bslice,h,n,pi)  # p-derivative on boundary
-    return Dc_5_2(f,Bslice,n,pi)/h
-end
-
-Base.@propagate_inbounds @inline function BDcq(f,Bslice,h,n,qi)  # q-derivative on boundary
-    return Dc_5_2(f,Bslice,n,qi)/h
-end
-
-Base.@propagate_inbounds @inline function BDcs(f,Bslice,hρ,nr,ρi)  # s-derivative on boundary
-    return Dc_5_2(f,Bslice,nr,ρi)/hρ
-end
-
-Base.@propagate_inbounds @inline function BDcs(f,Bslice,Λslice,hρ,nr,ρi)  # s-derivative on boundary
-    return Dc_5_2(f,Bslice,Λslice,nr,ρi)/hρ
 end
 
 
@@ -359,8 +309,6 @@ Halpha_table(::DP52Dispersive)     = @table DP52DispImpl.Hα
 B_table(::DP52Dispersive)         = @table DP52DispImpl.Bα
 sat_zero_range_l(::DP52Dispersive) = @table DP52DispImpl.SAT_zero_range_l
 sat_zero_range_r(::DP52Dispersive) = @table DP52DispImpl.SAT_zero_range_r
-elext_table(::DP52Dispersive)      = @table DP52DispImpl.elext
-erext_table(::DP52Dispersive)      = @table DP52DispImpl.erext
 
 Base.@propagate_inbounds @inline grad1d(::Asymmetric{DP52Dispersive}, f, Uslice, h, n, i) = DP52DispImpl.Dmx(f, Uslice, h, n, i)
 Base.@propagate_inbounds @inline grad1d(::Asymmetric{DP52Dispersive}, f, Uslice, intl, intr, h, i) = DP52DispImpl.Dmx(f, Uslice, intl, intr, h, i)

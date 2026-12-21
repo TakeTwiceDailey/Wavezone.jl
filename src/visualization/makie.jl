@@ -97,7 +97,7 @@ function make_inner_block(U,ic,params,t,Φ=nothing)
         xμ = @Vec [t,x,y,z]
         X[xi,yi] = x
         Y[xi,yi] = y
-        # ⚠ EXCISED CELLS ARE BLANKED, not plotted. Below `fill_floor` the fill
+        # ⚠ EXCISED CELLS ARE BLANKED, not plotted. Inside `R3_in` the fill
         # returns exactly `Zero`, so "numerical minus exact" there is the whole
         # exact solution -- the largest value anywhere on the slice, saturating
         # the colour scale and drawing the eye to the one region that is not

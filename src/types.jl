@@ -236,27 +236,20 @@ module-level globals.
     # constant `con_damp = 0.1` (src/core/rhs.jl). A field so a run can choose it, e.g. γ2 = 0 to
     # reproduce undamped results; the default keeps every existing configuration bit-identical.
     con_damp::Data.Number = Data.Number(DEFAULT_CON_DAMP)
-    # Artificial dissipation on ψ itself: 1 (production, see `Diss_select`), or 0 for the operators paper's scheme
+    # Artificial dissipation on ψ itself: 1 (production), or 0 for the operators paper's scheme
     # (arXiv 2607.14403), which dissipated only ψi and Ψ. Read through `diss_select(params)`.
     diss_psi::Data.Number = one(Data.Number)
 end
-
-# Alias for symmetric 4 tensor
-const StateTensor = SymmetricSecondOrderTensor{4,Data.Number,10}
 
 # Alias for non-symmetric 4 tensor
 const FourTensor = SecondOrderTensor{4,Data.Number,16}
 
 const ThreeTensor = SecondOrderTensor{3,Data.Number,9}
 
-const TwoTensor   = SymmetricSecondOrderTensor{2,Data.Number,3}
-
 # Symmetric 3x3 tensor (6 independent components) -- used for the outer-shell
 # inverse metric γ=inv(ΛᵀΛ), which is symmetric by construction (a Gram
 # matrix), unlike the general (non-symmetric) ThreeTensor above.
 const SymmetricThreeTensor = SymmetricSecondOrderTensor{3,Data.Number,6}
-
-const SurfaceProjector = Tensor{Tuple{3,2},Data.Number,2}
 
 # Alias for 3 vector
 const ThreeVector = Tensor{Tuple{3},Data.Number,1,3}
@@ -404,20 +397,12 @@ end
 ###############################################################################################
 
 # Some convenience values for these types
-const NotANumber = StateVector(NaN,NaN,NaN,NaN,NaN)
-const Infinity = StateVector(Inf,Inf,Inf,Inf,Inf)
 const Zero = StateVector(0,0,0,0,0)
 # Component mask multiplied into Dissipation's (inner cube) / BDissipation's
-# (outer shell) output, letting each RHS kernel select which of the 5 state
-# components actually receive artificial dissipation. Dissipation on ψ
-# itself (not just ψx,ψy,ψz,Ψ) is what damps the non-propagating
-# static-error mode left behind where a moving excision boundary slides past
-# a grid point; kept as a
-# named, GPU-safe StateVector constant so excluding specific components
-# again is a one-line change here.
-const Diss_select = StateVector(1,1,1,1,1)
-# The mask the kernels apply: `Diss_select` with ψ's entry taken from `params.diss_psi` (1 in production, so the
-# product is unchanged bit for bit; 0 reproduces the operators paper's ψ-undissipated scheme).
+# (outer shell) output. Dissipation on ψ itself (not just ψx,ψy,ψz,Ψ) damps the
+# non-propagating static-error mode left behind where a moving excision boundary
+# slides past a grid point. ψ's entry is `params.diss_psi`: 1 by default, 0 for
+# the scheme of arXiv:2607.14403, which does not dissipate ψ.
 Base.@propagate_inbounds @inline diss_select(params) =
     StateVector(params.diss_psi, one(Data.Number), one(Data.Number), one(Data.Number), one(Data.Number))
 const One = StateVector(1,1,1,1,1)
@@ -446,9 +431,6 @@ inner_shell_count(::OneSphere)  = 1
 inner_shell_count(::TwoSpheres) = 2
 inner_shell_count(::HarmonicMeanLobes) = 0
 
-
-allnan(X::StateVector) = all(isnan.((X.ψ,X.ψx,X.ψy,X.ψz,X.Ψ)))
-anynan(X::StateVector) = any(isnan.((X.ψ,X.ψx,X.ψy,X.ψz,X.Ψ)))
 
 @inline fψ(U::StateVector) = U.ψ
 @inline fψ(φ::Data.Number) = φ   # lets make_inner_block (visualization/makie.jl) plot Φ (now a bare scalar array) with the same code path as a StateVector-typed grid

@@ -8,7 +8,7 @@
 # mode ψ_i≠∂_iψ (Lindblom, Scheel, Kidder, Owen & Rinne 2006,
 # arXiv:gr-qc/0512093, Eq. 33). The mode this targets isn't itself what
 # ultimately fixed the residual non-propagating ψ error near a moving
-# excision boundary -- dissipation on ψ (Diss_select, types.jl) did. This term
+# excision boundary -- dissipation on ψ (diss_select, types.jl) did. This term
 # does need the matching characteristic-decomposition correction in
 # SAT_out/SAT_line/SAT_interface (boundary.jl) to avoid instability at
 # interface corners, which those functions now include.
@@ -78,53 +78,6 @@ Base.@propagate_inbounds @inline function damp_scale_shell(peak,params,x0)
 end
 
 
-
-
-
-
-
-# DIAGNOSTIC -- fill the layer with the exact solution plus a *controlled*
-# error, to find what accuracy the fill actually has to deliver.
-#
-# The exact fill converges at ~2.8 with the same moving boundary; every
-# polynomial fill plateaus. Rather than guessing which property of the exact
-# fill matters, degrade it by a known amount: a relative error of
-# `PERTURB_AMP` at the coarsest grid of the ladder, shrinking as h^PERTURB_P.
-# Sweeping P answers directly whether an O(h²) fill can work at all.
-#
-# The perturbation is applied to ψ and ψᵢ with the same smooth profile, so
-# δψᵢ ≠ ∂ᵢ(δψ): it is constraint-violating, like a real extrapolation error.
-const PERTURB_FILL = false
-const PERTURB_P    = 2
-const PERTURB_AMP  = 1//10
-# Spatial character of the injected error: smooth on the domain scale, or
-# alternating cell to cell. Same magnitude and same order either way, so this
-# isolates *roughness* from accuracy.
-const PERTURB_ROUGH = false
-
-# DIAGNOSTIC -- run the SAME extrapolation operator, over the same support,
-# but reading the analytic field instead of the evolving numerical one.
-#
-# Magnitude, order and spatial character of the fill error are then unchanged;
-# the only thing removed is the feedback loop, in which ghost values are built
-# from active cells that are themselves driven by those ghost values through
-# the stencils. Every other property of the fill has now been eliminated as the
-# cause (E24: an O(h) error at 10% relative size converges fine; E24b: a
-# maximally grid-scale error converges *better* than a smooth one), so the loop
-# is what is left.
-const FILL_FROM_EXACT = false
-
-
-# Under-relaxation of the ghost state update: U_ghost <- (1-θ)U_ghost + θ E(U).
-#
-# θ = 1 is the hard overwrite used until now, i.e. an instantaneous algebraic
-# map from the active region to the ghost region -- one half of the feedback
-# loop E26 identified as the cause. θ < 1 makes it a first-order filter
-# instead, reducing the loop's gain at the frequencies where a time-varying `E`
-# excites it. Directly tests whether loop gain is the controlling quantity.
-const FILL_RELAX = 1//1
-
-
 # Klein-Gordon mass term: ∂tt ψ = ∇²ψ - m²ψ, i.e. ∂tΨ = -∇²ψ + m²ψ, so it
 # enters as a plain pointwise +m²ψ added to the flux-divergence result --
 # algebraic, not a stencil operation, so it doesn't touch SBP/SAT boundary
@@ -155,12 +108,6 @@ Base.@propagate_inbounds @inline function ∂tU_fast(op,model,gauge,Ux,Uy,Uz,Uxy
     Cons = Grad(op,fψ,Ux,Uy,Uz,params,inds...) .- (ψx,ψy,ψz) 
     γ2 = params.con_damp*damp_scale(params.damp_peak,params,xs,t)
     (∂tψx,∂tψy,∂tψz) = ∂tψi_temp .+ γ2 .* Cons
-
-    # if !any(inds .∈ ((1,n),(1,n),(1,n))) 
-
-    # else
-    #     (∂tψx,∂tψy,∂tψz) = ∂tψi_temp
-    # end
 
     ∂tΨ  = -Div(op,vx,vy,vz,Ux,Uy,Uz,params,inds...) + m^2*ψ
 
@@ -514,24 +461,6 @@ level set or compile analytic excision injection into every grid point.
     return
 end
 
-# Controlled fill error for the PERTURB_FILL diagnostic: relative size
-# PERTURB_AMP at the ladder's coarsest spacing (l/63), shrinking as h^PERTURB_P,
-# modulated smoothly in space so it is neither a constant offset nor noise.
-# `ψ_scale` is the Lienard-Wiechert field's own amplitude in this domain.
-Base.@propagate_inbounds @inline function _fill_perturbation(h,l,x,y,z,inds)
-    ψ_scale = Data.Number(2//100)
-    h0 = l/63
-    amp = Data.Number(PERTURB_AMP)*ψ_scale*(h/h0)^PERTURB_P
-    g = if PERTURB_ROUGH
-        # Maximally grid-scale: alternates every cell, so the error field has no
-        # smooth component at all while keeping the same amplitude and order.
-        isodd(inds[1]+inds[2]+inds[3]) ? one(Data.Number) : -one(Data.Number)
-    else
-        cos(x/20)*cos(y/20)*cos(z/20)
-    end
-    return StateVector(amp*g, amp*g, amp*g, amp*g, amp*g)
-end
-
 # Excised-interior *rate*, dispatched on the IC's fill strategy -- the ∂t
 # counterpart of excised_state below, and the replacement for the
 # analytic ∂tfU.
@@ -638,30 +567,21 @@ end
 # the extrapolated fill it never reads a value another thread is writing.
 #
 # ⚠ **THE DEEP INTERIOR MUST BE EXCLUDED, and it is not optional here the way
-# it is for the extrapolated fill.** `excise_state_reset!` visits EVERY cell
+# it is for the exact fill.** `excise_state_reset!` visits EVERY cell
 # with `φ <= 0`, right down to the centre of the body -- and those cells are
 # not merely outside the fill band, they are outside SHELL 3 ALTOGETHER
 # (`r < R3_in`). `inner_shell_interp` would clamp its window and extrapolate
 # far past the data, and the result would be large rather than merely
-# inaccurate. Cutting at `fill_floor(op)` is the same rule `ExtrapolatedInterior`
-# uses and rests on the same argument: a deeper cell is neither read as stencil
-# support nor revealed by the surface within one timestep, so its value is
-# unobservable. `inner_shell_safety_checks` asserts the shell is thick enough
-# to contain everything above that floor.
+# inaccurate. `inner_shell_safety_checks` asserts the shell is thick enough to
+# contain every cell the cube reads.
 Base.@propagate_inbounds @inline function excised_state(::ShellInterior,op,ic,U,Φ,φ,params,inds,t,O34,centers)
     @unpack h, l = params
     x,y,z = coord(inds,h,l)
     O, c = fill_shell(params,x,y,z,O34,centers)
     # FILL THE WHOLE SHELL-COVERED INTERIOR, down to `R3_in`.
     #
-    # ⚠ This replaces `fill_floor(op)` = -1/2 cell, which `ShellInterior`
-    # INHERITED from `ExtrapolatedInterior` without re-deriving it. That floor
-    # was the second of two defects behind the binary's convergence floor:
-    # measured, `exact/exact` -- perfectly exact state AND rate, no shell and no
-    # interpolation -- still floored at order 0.662 with the deep region zeroed,
-    # and became BIT-IDENTICAL to `ExactInterior` (order 2.906, all five rungs)
-    # once it was filled. Those cells ARE read; the extrapolated path's
-    # "neither read nor revealed" argument does not carry over to this one.
+    # Nothing shallower will do: zeroing below half a cell, even with exact
+    # state and rate, holds the moving binary at order 0.66 against 2.9.
     #
     # The cut is GEOMETRIC, not a cell count, because the real limit is where
     # the shell HAS data: inside `R3_in` the interpolation window clamps and
@@ -741,20 +661,6 @@ Base.@propagate_inbounds @inline function fill_shell(params,x,y,z,O34,centers)
     return r1 <= r2 ? (O34[1], c1) : (O34[2], c2)
 end
 
-# Layer fill shared by the state and rate paths -- one switch point, so the two
-# can never drift apart.
-#
-# Every component is extrapolated independently, which does not respect the
-# first-order reduction's own constraint `ψᵢ = ∂ᵢψ`. That is deliberate and
-# measured, not an oversight: taking `ψᵢ` from the derivative of the ψ
-# extrapolant makes it consistent but only O(h) accurate (`[2,-1]` is linear),
-# and `ψᵢ` is read straight into `∂tΨ` through `Div(op,vx,vy,vz,…)` -- that
-# trade cost a factor 2.25 in the solution error. Sharpening `ψᵢ` a rung
-# instead bought only 7% at the finest resolution.
-#
-# Neither helps because the residual error floor is not an extrapolation defect
-# at all: it comes from `E` reconfiguring every RK stage while the layer state
-# is only re-extended once per timestep (E17, same notes).
 """
     excise_state_reset!(op, Us, Φ, ic, params, t)
 
@@ -782,16 +688,7 @@ before any stage has touched the registers) doing so is safe.
 
         U = Us[1]
 
-        new = excised_state(interior_fill(ic),op,ic,U,Φ,φ,params,(xi,yi,zi),t,O34,centers)
-        # Under-relax only the maintained layer; a cell arriving from the deep
-        # region has no meaningful previous value to blend with, and the deep
-        # region is never read anyway (E23).
-        if FILL_RELAX == 1 || φ < fill_floor(op)
-            U[xi,yi,zi] = new
-        else
-            θ = Data.Number(FILL_RELAX)
-            U[xi,yi,zi] = (one(θ)-θ)*U[xi,yi,zi] + θ*new
-        end
+        U[xi,yi,zi] = excised_state(interior_fill(ic),op,ic,U,Φ,φ,params,(xi,yi,zi),t,O34,centers)
 
     end
 
@@ -1407,24 +1304,6 @@ below as a repacking forwarder for external callers.
     # in principle run concurrently, not done here).
     if excise
         @parallel (1:length(Φ)) Φ_update!(Φ,ic,params,t_stage)
-
-        # Per-stage state extension, for an extrapolated interior only.
-        #
-        # The layer is not a set of degrees of freedom -- its values are
-        # slaved to the active region by `U_L = E(t)·U_A`. The semi-discrete
-        # system is therefore `d/dt U_A = F(U_A, E(t)·U_A, t)`, and a
-        # method-of-lines stage of *that* system needs `U_L⁽ⁱ⁾ = E(t⁽ⁱ⁾)·U_A⁽ⁱ⁾`
-        # at every stage, not once per step. `E` reconfigures whenever `Φ`
-        # does -- which is right here, every stage -- so extending only at the
-        # step start leaves every later stage evaluating its stencils on a
-        # layer state from the previous configuration. That mismatch is the
-        # measured error floor :
-        # it vanishes at ω=0, where `E` never reconfigures.
-        #
-        # This is G&vR Algorithm 1's `E⁽ⁱ⁾[ũ⁽ⁱ⁾]`, and `excise_state_reset!`
-        # already supplies their `Z⁽ⁱ⁾` too, zeroing below `αmin` in the same
-        # pass. Safe before the RHS: it reads only exterior (φ>0) cells and
-        # writes only φ≤0, and nothing is mid-write on `Us[1]` here.
     end
 
     # The non-conforming interface, BOTH directions, before anything reads a
@@ -1596,13 +1475,13 @@ below as a repacking forwarder for external callers.
         end
     end
 
-    # Extrapolated interior rate. This has to be its own pass
+    # Interior rate filled from the shell. This has to be its own pass
     # rather than a branch of inner_rhs_update!: it reads neighbouring `Uf`
     # values that the loop above is still writing. Placed here, after
     # @overlap's synchronization, so every exterior `Uf` it reads is final.
     #
     # It runs before the face syncs below, which is harmless -- those touch
-    # only the cube's outer faces, while the extrapolation support lies within
+    # only the cube's outer faces, while the filled band lies within
     # a few cells of the excision surface, deep in the interior.
     #
     # `interior_fill` is decided by a runtime field, not a type parameter, so
@@ -1690,10 +1569,6 @@ below as a repacking forwarder for external callers.
         end
 
     end
-
-
-    # @parallel (1:n,1:n,1:n)             extrapolate!(op_inner,ic,Us,Φ,params,t_stage)
-    # extrapolate! is disabled everywhere (see solve.jl) — not ready for regular use.
 
 end
 

@@ -53,18 +53,6 @@ struct OuterFaceConnection
     cqn::Int8
 end
 
-struct InnerEdgeConnection
-    block::Int8
-
-    pi1::Int8
-    p0::Int8
-    pn::Int8
-
-    qi1::Int8
-    q0::Int8
-    qn::Int8
-end
-
 """
     map_face_indices(c::OuterFaceConnection, ρi, pi, qi, n)
 
@@ -184,78 +172,3 @@ const INNER_FACE_MAP = (
     InnerFaceConnection(0,0,-1,1,   1,0,0,0),    #  face 5 → block 5
     InnerFaceConnection(0,-1,0,1,   0,0,1,0)     #  face 6 → block 6
 )
-
-# Edge/corner connectivity below (OUTER_EDGE_MAP/INNER_EDGE_MAP/
-# map_edge_indices/map_corner_indices) is not currently called from any sync
-# kernel -- face-to-face stitching (above) is what's live; kept here as
-# ready-made geometry data for edge/corner-aware treatment if that's needed.
-
-const OUTER_EDGE_MAP = (
-
-((1,0,1),(2,0,1),(4,0,0)),
-((1,1,1),(5,1,1),(4,1,0)),
-((1,1,0),(3,1,1),(5,0,1)),
-((1,0,0),(2,1,1),(3,0,1)),
-((6,0,1),(3,0,0),(2,1,0)),
-((6,1,1),(3,1,0),(5,0,0)),
-((6,1,0),(4,1,1),(5,1,0)),
-((6,0,0),(4,0,1),(2,0,0))
-
-)
-
-@inline function map_edge_indices(c, ρi, n)
-
-    c1,c2,c3 = c
-
-    inds1 = (c1[1], ρi, 1 + c1[2]*(n-1), 1 + c1[3]*(n-1))
-    inds2 = (c2[1], ρi, 1 + c2[2]*(n-1), 1 + c2[3]*(n-1))
-    inds3 = (c3[1], ρi, 1 + c3[2]*(n-1), 1 + c3[3]*(n-1))
-
-    return (inds1, inds2, inds3)
-end
-
-
-const INNER_EDGE_MAP = (
-
-(InnerEdgeConnection(1, -1,1,1,  0,0,1), InnerEdgeConnection(4, -1,1,1,  0,1,0)),
-(InnerEdgeConnection(1,  0,0,1, -1,1,1), InnerEdgeConnection(5, -1,1,1,  0,0,1)),
-(InnerEdgeConnection(1, -1,1,1,  0,1,0), InnerEdgeConnection(3, -1,1,1,  0,0,1)),
-(InnerEdgeConnection(1,  0,1,0, -1,1,1), InnerEdgeConnection(2,  1,0,0,  0,0,1)),
-
-(InnerEdgeConnection(2,  0,1,0, 1,0,0), InnerEdgeConnection(4,  0,1,0, -1,1,1)),
-(InnerEdgeConnection(2,  0,0,1, 1,0,0), InnerEdgeConnection(3,  0,1,0,  1,0,0)),
-(InnerEdgeConnection(3,  0,0,1, 1,0,0), InnerEdgeConnection(5,  0,1,0,  1,0,0)),
-(InnerEdgeConnection(5,  0,0,1, 1,0,0), InnerEdgeConnection(4,  0,0,1, -1,1,1)),
-
-(InnerEdgeConnection(6, -1,1,1, 0,0,1), InnerEdgeConnection(3, -1,1,1, 0,1,0)),
-(InnerEdgeConnection(6,  0,0,1, 1,0,0), InnerEdgeConnection(5, -1,1,1, 0,1,0)),
-(InnerEdgeConnection(6, -1,1,1, 0,1,0), InnerEdgeConnection(4, -1,1,1, 0,0,1)),
-(InnerEdgeConnection(6,  0,1,0, 1,0,0), InnerEdgeConnection(2,  1,0,0, 0,1,0))
-
-)
-
-@inline function map_edge_indices(c1::InnerEdgeConnection,c2::InnerEdgeConnection,i1,n)
-
-    inds2 = (c1.block, 1, i1*c1.pi1 + c1.p0 + c1.pn*n, i1*c1.qi1 + c1.q0 + c1.qn*n)
-    inds3 = (c2.block, 1, i1*c2.pi1 + c2.p0 + c2.pn*n, i1*c2.qi1 + c2.q0 + c2.qn*n)
-
-    return (inds2, inds3)
-end
-
-@inline function map_corner_indices(corner_index,n)
-
-    inds = (
-        ((n,n,1),(1,1,1,n),(2,1,1,n),(4,1,1,1)),
-        ((n,1,1),(1,1,n,n),(5,1,n,n),(4,1,n,1)),
-        ((n,1,n),(1,1,n,1),(5,1,1,n),(3,1,n,n)),
-        ((n,n,n),(1,1,1,1),(2,1,n,n),(3,1,1,n)),
-
-        ((1,n,n),(6,1,1,n),(2,1,n,1),(3,1,1,1)),
-        ((1,1,n),(6,1,n,n),(3,1,n,1),(5,1,1,1)),
-        ((1,1,1),(6,1,n,1),(4,1,n,n),(5,1,n,1)),
-        ((1,n,1),(6,1,1,1),(4,1,1,n),(2,1,1,1))
-
-    )[corner_index]
-
-    return inds
-end

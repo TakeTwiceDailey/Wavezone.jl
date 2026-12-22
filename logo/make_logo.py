@@ -41,10 +41,12 @@ def mark(c, small=False):
     """SVG elements of the mark in mark units (triangle 100 x 200)."""
     bold = 10.5 if small else 7.4
     thin = 4.2 if small else 2.6
-    wave_w = 10.5 if small else 7.4
+    wave_w = 10.5 if small else 4.5
     amp = 6.3 if small else 5.3
-    lam = 31.6 if small else 17.9
-    dot = 7.6 if small else 5.9
+    # The sources sit 40 apart on the axis, so 20*sqrt(2) apart along the rays: one wavelength of
+    # that makes all three waves meet scri+ alike.
+    lam = 31.6 if small else 20 * math.sqrt(2)
+    dot = 7.6 if small else 7.0
     out = []
     if c["zone"] != "none":
         out.append(f'<path d="M0 0L100 100L0 200Z" fill="{c["zone"]}"/>')
@@ -52,7 +54,11 @@ def mark(c, small=False):
                f'stroke-width="{f(thin)}" stroke-linejoin="round" stroke-linecap="round"/>')
     s2 = 1 / math.sqrt(2)
     for ys, key in ((92.0, "r"), (132.0, "g"), (172.0, "p")):
-        L = ys / 2 * math.sqrt(2) - bold * 0.55          # stop just under the bold edge
+        D = ys / 2 * math.sqrt(2)                        # along the ray to scri+
+        if small:
+            L = D - bold * 0.55                          # stop just under the bold edge
+        else:                                            # stop on a crest, just under it
+            L = (math.floor(D / lam - 0.25) + 0.25) * lam
         n = max(8, int(L / lam * 40))
         pts = []
         for i in range(n + 1):

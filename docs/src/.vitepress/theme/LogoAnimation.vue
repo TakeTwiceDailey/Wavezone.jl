@@ -24,7 +24,7 @@ const CX = 439, S = 142                      // the opening view: centre, and ra
 const END = 6.8
 const T = { on:[0,.6], fold:[1.25,2.4], tilt:[2.75,4.6], half:[4.5,5.2], pan:[4.45,5.45], swap:[5.8,6.0], words:[5.1,6.1], tag:[5.75,6.65] }
 const EMIT = [.55, 1.55, 2.55], T0 = [-72, -32, 8], COL = ['purple', 'green', 'red']
-const SPEED = 235, BEND = .002               // wave speed on the opening grid; curvature of a slice
+const BEND = .002                            // curvature of a slice
 
 const clamp = x => Math.min(1, Math.max(0, x))
 const span = (t, [a, b]) => clamp((t - a)/(b - a))
@@ -108,9 +108,12 @@ function make(root) {
 
     waves.forEach((w, n) => {
       const age = t - EMIT[n], Rn = Math.min(front(Ta - T0[n]), ARR[n]), there = Rn >= ARR[n] - 1e-6
-      const Re = age => { const d = SPEED*Math.max(0, age), t1 = EMIT[n] + age       // eased from the grid's distance to R
-        const m = smooth(span(t, [T.fold[0], T.fold[1] - .1])), R = Math.min(front(clock(t1) - T0[n]), ARR[n])
-        return (1 - m)*fold(d)/S*Rm + m*R }
+      // A wave sent out before the fold ends crosses the grid at a steady speed, reaching infinity when it
+      // reaches scri+, and eases onto its place in spacetime as the camera tilts.
+      const Re = age => { const R = Math.min(front(clock(EMIT[n] + age) - T0[n]), ARR[n])
+        if (EMIT[n] >= T.fold[1]) return R
+        const m = smooth(span(t, [T.tilt[0], T.tilt[0] + .6]))
+        return (1 - m)*fold(Math.min(ROUT, VG[n]*Math.max(0, age)))/S*Rm + m*R }
       w.trail.forEach((e, j) => { const a = age - .07*j, R = a > 0 ? Re(a) : 0
         const gone = there ? smooth(clamp((t - tArr[n])/.25)) : 0
         ell(e, R, T0[n] + (tilt > 0 ? Rn : 0) || 0); if (tilt === 0) e.setAttribute('cy', Y(Ta))
@@ -126,10 +129,10 @@ function make(root) {
       if (len > .5 && age > 0) { const u = [ex/len, ey/len], p = wig[n], m = [], g = len/L
         for (let i = 0; i < p.length && p[i][0] <= L; i++) m.push([u[0]*p[i][0]*g + u[1]*p[i][1]*amp, u[1]*p[i][0]*g - u[0]*p[i][1]*amp])
         const path = x => 'M' + m.map(v => (ox + x*K*v[0]).toFixed(2) + ' ' + (Y(T0[n]) - K*v[1]).toFixed(2)).join('L')
-        for (const [e, x] of [[w.right, 1], [w.left, -1]]) { if (m.length) e.setAttribute('d', path(x)); e.setAttribute('stroke-width', 7.4*K*(.5 + .5*amp)); show(e, m.length > 1 ? smooth(clamp((tilt - .5)/.2)) : 0) }
+        for (const [e, x] of [[w.right, 1], [w.left, -1]]) { if (m.length) e.setAttribute('d', path(x)); e.setAttribute('stroke-width', 4.5*K*(.5 + .5*amp)); show(e, m.length > 1 ? smooth(clamp((tilt - .5)/.2)) : 0) }
       } else { show(w.right, 0); show(w.left, 0) }
       const pop = age > 0 ? 1 + 1.1*Math.exp(-age/.16)*Math.min(1, age/.05) : 0
-      set(w.dot, { cx:ox, cy:Y(T0[n]), r:(5.9*K1 + 2.2*(1 - tilt))*pop }); show(w.dot, age > 0 ? 1 : 0)
+      set(w.dot, { cx:ox, cy:Y(T0[n]), r:(7*K1 + 2.2*(1 - tilt))*pop }); show(w.dot, age > 0 ? 1 : 0)
     })
     // The pulsing body itself, until the camera tilts away from it.
     set($('source'), { cx:ox, cy:Y(Ta), r:9.5 }); show($('source'), t < EMIT[0] ? on : 0)
@@ -143,6 +146,8 @@ function make(root) {
 }
 // When each wave reaches scri+.
 const tArr = T0.map(a => { const goal = a + ARR[T0.indexOf(a)] - BEND*ARR[T0.indexOf(a)]**2; let lo = 0, hi = TOP; for (let i = 0; i < 40; i++) { const m = (lo + hi)/2; clock(m) < goal ? lo = m : hi = m } return hi })
+// Each wave's speed across the grid, so that it reaches the grid's edge just as it reaches scri+.
+const VG = tArr.map((ta, n) => ROUT/(ta - EMIT[n]))
 
 let render, time = 0, last = null, frame = 0
 function tick(ts) {

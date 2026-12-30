@@ -13,7 +13,7 @@ Start Julia with one thread per CPU core, `julia -t auto`, and install the packa
 
 ```julia
 using Pkg
-Pkg.add(url="https://github.com/TakeTwiceDailey/Wavezone.jl")
+Pkg.add("Wavezone")
 ```
 
 To run the examples and scripts, or to change the code, clone the repository instead:

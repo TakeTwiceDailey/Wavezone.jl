@@ -2212,7 +2212,7 @@ weakdeps = ["GPUCompiler"]
 deps = ["CUDA", "CairoMakie", "CellArrays", "Colors", "FastGaussQuadrature", "FileIO", "ForwardDiff", "HDF5", "LaTeXStrings", "LinearAlgebra", "ParallelStencil", "Parameters", "Preferences", "Printf", "ProgressBars", "RootSolvers", "SmartAsserts", "SpecialFunctions", "StaticArrays", "TOML", "Tensorial"]
 path = ".."
 uuid = "09bbfe26-47aa-4005-a93b-5f16c5b410bf"
-version = "0.1.0"
+version = "0.1.1"
 
 [[deps.WebP]]
 deps = ["CEnum", "ColorTypes", "FileIO", "FixedPointNumbers", "ImageCore", "libwebp_jll"]

@@ -23,6 +23,7 @@ println("Running test suite with Threads.nthreads() = ", Threads.nthreads(),
     include("test_potential_hyperboloidal.jl")
     include("test_potential_layer_constraints.jl")
     include("test_operators.jl")
+    include("test_on_surface_nodes.jl")
     include("test_absorbing_excision_bc.jl")
     include("test_rk_algorithms.jl")
     include("test_interface_sat_geometry.jl")

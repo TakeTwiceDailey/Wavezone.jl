@@ -28,7 +28,7 @@ With Julia 1.13 or newer, started with `julia -t auto`:
 
 ```julia
 using Pkg
-Pkg.add(url="https://github.com/TakeTwiceDailey/Wavezone.jl")
+Pkg.add("Wavezone")
 ```
 
 ```julia

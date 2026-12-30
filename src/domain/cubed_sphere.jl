@@ -298,6 +298,10 @@ the excision level-set's zero crossing, within the operator's boundary
 width. Returns `(α, n)`: the fractional offset `α` of the crossing (via
 `zero_interpolation`) and the bounding grid index `n` the offset is
 measured from.
+
+A point is inside when `ϕ ≤ 0`, as in the kernels. An offset of exactly `αmin`
+is measured from the outside node instead, so that an operator with `αmin = 0`
+never uses a node on the surface as its boundary node.
 """
 Base.@propagate_inbounds @inline function ray_intersection(op,ϕ,inds,sind,cart,params)
 
@@ -323,11 +327,11 @@ Base.@propagate_inbounds @inline function ray_intersection(op,ϕ,inds,sind,cart,
             ϕ1 = ϕ[inds1...]
             ϕ2 = ϕ[inds2...]
 
-            if signbit(ϕ1) != signbit(ϕ2)
+            if (ϕ1 > 0) != (ϕ2 > 0)
 
                 α = zero_interpolation(opc,ϕ,inds2,dir)
 
-                α < αminc ? (return (1+α ,inds1[cart])) : (return (α ,inds2[cart]))
+                α <= αminc ? (return (1+α ,inds1[cart])) : (return (α ,inds2[cart]))
 
             end
         end
@@ -344,11 +348,11 @@ Base.@propagate_inbounds @inline function ray_intersection(op,ϕ,inds,sind,cart,
 
         ϕ1 = ϕ[inds1...]
 
-        if signbit(ϕ0) != signbit(ϕ1)
+        if (ϕ0 > 0) != (ϕ1 > 0)
 
             α = zero_interpolation(opc,ϕ,inds,(-1 .*dir))
 
-            α < αminc ? (return (Data.Number(Inf) , inds[cart])) : (return (1+α ,inds[cart]))
+            α <= αminc ? (return (Data.Number(Inf) , inds[cart])) : (return (1+α ,inds[cart]))
 
         end
 
@@ -542,6 +546,20 @@ Base.@propagate_inbounds @inline level_set(::AbstractInitialCondition,x,y,z,t,pa
     sphere_level_set(x,y,z,t,params)
 
 """
+    snap_to_surface(φ, xs, params)
+
+Zero if the level-set value `φ` at `xs` is zero to round-off, else `φ`. A grid
+node on the excision surface is then inside (`φ ≤ 0`) whichever way its
+coordinates round. Otherwise the sign of the round-off decides which of two
+mirror nodes is evolved.
+"""
+Base.@propagate_inbounds @inline function snap_to_surface(φ,xs,params)
+    @unpack r_exc, R_orbit = params
+    tol = 64*eps(Data.Number)*(abs(xs[1]) + abs(xs[2]) + abs(xs[3]) + abs(r_exc) + abs(R_orbit))
+    return ifelse(abs(φ) <= tol, zero(φ), φ)
+end
+
+"""
     Φ_update!(Φ, ic, params, t)
 
 Writes the excision boundary's level-set value `φ_of(ic,xs,t,params)/h` into
@@ -559,7 +577,7 @@ scalar `φ`, not a full `StateVector`.
 
     φ = φ_of(ic,xs,t,params)
 
-    Φ[inds...] = φ/h
+    Φ[inds...] = snap_to_surface(φ,xs,params)/h
 
     return
 

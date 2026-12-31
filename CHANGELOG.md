@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- The seams of a moving body's shell now use the flux form SAT: the penalty
+  acts at the incoming characteristic speed. Its block seams could add energy
+  before, in proportion to the square of the body's speed; now they cannot.
+  Static runs are unchanged. In a short moving-binary run the errors changed
+  by less than 0.1%.
+- Exact boundary data on a moving body's surface now uses the same flux form
+  SAT as those seams. Before, it left out a term proportional to the body's
+  tangential velocity, and the surface could add energy. Static runs and
+  absorbing bodies are unchanged.
+
 ## 0.1.1 (2026-12-29)
 
 - Grid points that lie exactly on the excised sphere are now all treated the

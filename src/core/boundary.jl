@@ -528,45 +528,39 @@ Base.@propagate_inbounds @inline function SAT_inner(op,ic,U,boundary_covector,pa
     # The body's center at this time; `vb` is its velocity (the shell's shift).
     cb, _ = body_kinematics(params,xi,t)
     xrel = @Vec [xi[1]-cb[1], xi[2]-cb[2], xi[3]-cb[3]]
-    UmBC, ψBC = excision_incoming(inner_shell_bc(ic),ic,ℓup,xμ,U,Up,U0,s,Zero,vb,xrel)
+    bc = inner_shell_bc(ic)
+
+    # γ2 at this physical surface point (xi is the CURRENT position).
+    γ2 = params.con_damp*damp_scale(params.damp_peak,params,xi,t)
+
+    # Exact data on a moving body: the whole exact state is known, so this is an
+    # interface whose other side is that state, and it takes the same flux form
+    # SAT, on the flux form's own incoming field w^-. The lab field U^- used
+    # below leaves out the exact state's tangential shift term, and setting it
+    # lets the surface add energy (test/test_interface_flux_form.jl).
+    if bc isa ExactExcisionBC && !iszero(vb)
+        return SAT_interface_flux_form(U,fU(ic,xμ),ThreeVector(sx,sy,sz),vb,γ2,
+                                       tau_sat(op)*gradmag/(h*H_table(op)[1]))
+    end
+
+    UmBC, ψBC = excision_incoming(bc,ic,ℓup,xμ,U,Up,U0,s,Zero,vb,xrel)
 
     # Constraint-damping correction, each branch using its own ψ -- see
     # SAT_out's comment in this file for the derivation.
-    # γ2 at this physical surface point (xi is the CURRENT position).
-    γ2 = params.con_damp*damp_scale(params.damp_peak,params,xi,t)
     Up   += γ2*U.ψ/sqrt(2*one(Data.Number))
     UmBC += γ2*ψBC/sqrt(2*one(Data.Number))
 
-    # ── THE SHIFT'S CHARACTERISTIC SPEEDS, AND THE WEIGHTS THE ENERGY
-    #    ESTIMATE ASKS FOR ───────────────────────────────────────────────────
-    # dE/dt = -∮[ c₊|U₊|² + c₋|U₋|² + c⊥|U⊥|² ]dS with c± = ±α - s·β and
-    # c⊥ = -s·β. A SAT ε(U_X^BC - U_X), ε = τ|∇s|/(h·H₁), contributes -2τ|U_X|²
-    # once the h·H₁ cancels, so it dominates the inflow term only when
-    #
-    #     τ ≥ |c_X| / 2      -- τ MUST SCALE WITH THE INCOMING SPEED.
-    #
-    # Production applies one speed-blind ε to U₋ and nothing at all to U⊥. At
-    # α=1 that leaves, with |v| = 0.55:
-    #   U₋   |c₋| = 1 + s·v   needs τ ≥ 0.775; τ=1.0 gives 1.29x margin, against
-    #                         2.0x at v=0 and 1.14x at |v|=0.75.
-    #   U⊥   |c⊥| = |s·v|     needs τ ≥ 0.275 wherever s·v > 0; it gets ZERO.
-    # Multiplying each family's penalty by its own |c_X| restores a uniform 2x
-    # margin at any speed, and reduces to production EXACTLY at v=0 (|c₋| = 1,
-    # |c⊥| = 0) -- which is what keeps the static path bit-identical.
-    #
-    # A violated estimate grows at a rate ∝ 1/h because ε itself does. That is
-    # the prediction under test: the isolated shell must get WORSE under RADIAL
-    # refinement (measured: nr3 13→17 at fixed na3 gives 2.047e-3 → 1.583e-2)
-    # and be indifferent to ANGULAR refinement (measured: na3 15→19 at fixed
-    # nr3 gives 2.047e-3 → 2.064e-3).
+    # The rate is the incoming field's speed relative to the moving surface,
+    # 1 + s·v, as at every face of a moving block (SAT_interface_flux_form has
+    # the energy argument). The transverse fields are at rest in the block's
+    # coordinates and need no data. The absorbing condition fixes the incoming
+    # field from this side's own U^+ and U^⊥, so with those kept, setting the
+    # lab field U^- and setting the flux form's w^- are the same operation.
     sdotv = sx*vb[1] + sy*vb[2] + sz*vb[3]
 
     # The current incoming value, carrying the SAME constraint-damping shift as
     # UmBC above, so that weight 1 reproduces the unscaled penalty exactly.
     Um_now = (@einsum ℓup[α]*∂ψ[α]) + γ2*U.ψ/sqrt(2*one(Data.Number))
-    # Unconditional: the speed scaling restores a uniform 2x tau margin at any
-    # speed (a v=0-calibrated tau keeps only 1.29x at |v|=0.55). Required by the
-    # energy estimate rather than by any measured failure.
     wminus = one(Data.Number) + sdotv
     UmEff  = Um_now + wminus*(UmBC - Um_now)
 
@@ -583,9 +577,7 @@ Base.@propagate_inbounds @inline function SAT_inner(op,ic,U,boundary_covector,pa
     # times |grad(xi)| from solving the mapped system for dt(U). Not 1/|X_s|,
     # which is only equal on an orthogonal map.
     #
-    # No velocity dependence: the co-moving grid velocity is a SHIFT carried
-    # inside the divergence flux (see shell_shift_state, src/core/rhs.jl), so
-    # the boundary treatment is the same one the static shell uses.
+    # The speed 1 + s·v is already in `UmEff`.
     ε = tau_sat(op)*gradmag/(h*H_table(op)[1])
 
     SATΨ  = ε*(ΨBC - Ψ) + ε*γ2*U.ψ
@@ -601,9 +593,9 @@ end
 """
     SAT_interface_flux_form(U1, U2, s, vb, γ2, ε)
 
-Interface penalty in a co-moving block, whose coordinates move at the body's
-velocity `v_b`, so the system there is the flux form with shift `β = v_b`
-(`∂tO_shift`). At a face with unit normal `s` (out of side 1) its
+The flux form SAT: the interface penalty in a co-moving block, whose coordinates
+move at the body's velocity `v_b`, so the system there is the flux form with
+shift `β = v_b` (`∂tO_shift`). At a face with unit normal `s` (out of side 1) its
 characteristic fields are (arXiv:2612.12985 Eq. FluxChar, `α = 1`)
 
     w^± = ψ_s ± Ψ̃ ∓ β_T^i ψ_i/(1 ∓ β_s) ,   speeds  ±1 - β_s ,
@@ -611,15 +603,17 @@ characteristic fields are (arXiv:2612.12985 Eq. FluxChar, `α = 1`)
 together with the transverse derivatives `ψ_T`, at rest relative to the grid.
 `Ψ̃ = Ψ - γ2 ψ` carries the constraint-damping shift, as every SAT here does.
 
-`w^-` is the only incoming field, and this is the classical characteristic
-coupling: side 1's `w^-` is replaced by its value on side 2's state, with
-`w^+` and `ψ_T` kept. The stationary energy symmetrizes the system, so its
-boundary flux is diagonal in the characteristic fields (`ψ_T` drops out with
-speed 0), and the SBP-SAT interface estimate holds as for any symmetric
-hyperbolic system. It replaces the earlier lab-frame penalty with a
-transverse patch, which acted on fields that are not incoming here.
-Validated in a 2D test problem:
-stable, within 3-7% of the alternatives' accuracy.
+`w^-` is the only incoming field. The penalty relaxes side 1's `w^-` toward its
+value on side 2's state, keeping `w^+` and `ψ_T`, at the rate `ε(1 + β_s)`:
+`ε` times the field's incoming speed. In matrix form it is `ε A_s^-(U1 - U2)`,
+with `A_s^-` the incoming part of the flux form's normal matrix.
+
+The rate follows from the energy `E = ½Ψ² + ½|ψ⃗|² - Ψ β·ψ⃗`, whose flux through
+the face is diagonal in the characteristic fields. With `c = 1 + β_s`, side 1's
+incoming field `a` and side 2's outgoing value `b` of the same field contribute
+in proportion to `-(2τ - c)a² + 2τab - cb²`, which is non-positive for all `a, b`
+only if `τ = c`. A rate of 1 is right at rest and lets the energy grow on a moving
+seam (`test/test_interface_flux_form.jl`).
 """
 Base.@propagate_inbounds @inline function SAT_interface_flux_form(U1,U2,s,vb,γ2,ε)
     one_ = one(Data.Number)
@@ -639,6 +633,8 @@ Base.@propagate_inbounds @inline function SAT_interface_flux_form(U1,U2,s,vb,γ2
     ψsBC = (wp + wm)/2 + βT1/2*(one_/(one_ - βs) - one_/(one_ + βs))
     Ψ̃BC  = (wp - wm)/2 + βT1/2*(one_/(one_ - βs) + one_/(one_ + βs))
     ψBC  = ψsBC*s + ψT1
+
+    ε *= one_ + βs                         # the incoming speed (see above)
 
     return StateVector(zero(Data.Number), ε*(ψBC[1] - ψ1[1]), ε*(ψBC[2] - ψ1[2]),
                        ε*(ψBC[3] - ψ1[3]), ε*(Ψ̃BC - Ψ̃1))

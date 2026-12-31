@@ -103,6 +103,12 @@ solution towards a target state ``U^{\rm BC}``:
 where ``e^T U`` is the value of the solution at the boundary. In ``U^{\rm BC}`` only the incoming
 characteristic is replaced; see [Equations](equations.md#Characteristics-and-boundary-conditions).
 
+A shell that moves with a body uses the *flux form SAT*. In the shell's own coordinates the body's
+velocity ``\boldsymbol v`` is a shift, which changes the characteristic fields and their speeds. The
+penalty acts on the incoming field of those shifted equations, at its speed
+``1 + \boldsymbol s\cdot\boldsymbol v`` for a face with outward normal ``\boldsymbol s``. With this
+rate, a seam between two blocks that move together cannot add energy.
+
 With boundary order ``b``, the expected order of convergence of the solution is ``b + 1``.
 
 ## Time stepping

@@ -1208,11 +1208,8 @@ GPU still sees one specialization per shell. `shell_bundle`
                 @parallel (1:length(Osh[1])) outer_rhs_update!(
                     op_outer,gauge,Λgeomh.Λ,Osh,Λgeomh.Λi,Λgeomh.SqrtDetMetric,params,nr3,na3,t_stage)
             end
-            # ONE seam treatment, static and moving alike. With the shift inside
-            # the flux the seams need no velocity-dependent penalty: measured on
-            # the isolated shell at |v|=0.75, the plain characteristic interface
-            # SAT gives 1.0e-3 against 9.1e-4 with an added advected-mode penalty,
-            # both at the static shell's own accuracy.
+            # ONE seam treatment, static and moving alike: the flux form SAT,
+            # whose rate is the incoming speed 1 + s·v (SAT_interface_flux_form).
             for face_index in 1:12
                 launch_outer_face_sync!(
                     op_outer,Osh,Λgeomh.Λ,params,nr3,na3,face_index,vbody)

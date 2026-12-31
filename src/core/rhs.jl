@@ -804,11 +804,12 @@ end
     ∂tO_shift(...)
 
 `∂tO` for the co-moving shell. Identical in structure -- the flux terms read
-the shifted state `W` (see `shell_shift_state`) while the pointwise terms and
-the dissipation read the original `U`, so at `v = 0` (`W ≡ U`) this reduces to
-`∂tO` expression for expression.
+the shifted state `W` (see `shell_shift_state`) while the pointwise terms read
+the original `U`. The dissipation also reads `W`, which is the gradient of this
+block's energy, and is volume-weighted (`BDivDissipation`), so it cannot add
+energy.
 """
-Base.@propagate_inbounds @inline function ∂tO_shift(op,gauge,Λ,Wr,Wp,Wq,Or,Op,Oq,Oxyz,Wxyz,
+Base.@propagate_inbounds @inline function ∂tO_shift(op,gauge,Λ,Wr,Wp,Wq,Oxyz,Wxyz,
         Λi,Λixyz,SqrtDetMetric,SqrtDetMetricxyz,params,radial_extent,angular_extent,t,inds)
 
     @unpack m = params
@@ -828,14 +829,12 @@ Base.@propagate_inbounds @inline function ∂tO_shift(op,gauge,Λ,Wr,Wp,Wq,Or,Op
                                Oxyz.ψx,Oxyz.ψy,Oxyz.ψz,
                                params.con_damp*damp_scale_shell(params.damp_peak,params,x0))
 
-    Div_phys = BDiv(op,vs,vp,vq,Wr,Wp,Wq,Λi,Λixyz,SqrtDetMetric,SqrtDetMetricxyz,
-                    params,radial_extent,angular_extent,inds)
+    Div_phys, diss = BDivDissipation(op,Wr,Wp,Wq,Λi,Λixyz,SqrtDetMetric,SqrtDetMetricxyz,
+                                     params,radial_extent,angular_extent,inds)
     ∂tΨ = -Div_phys + m^2*ψ
 
     ∂tO = StateVector(∂tψ,∂tψi...,∂tΨ)
-    # Dissipation is a stabiliser on the EVOLVED variables, so it reads the
-    # original state, not the flux-transformed one.
-    ∂tO += diss_select(params).*BDissipation(op,Or,Op,Oq,Λi_center,params,radial_extent,angular_extent,inds)
+    ∂tO += diss_select(params).*diss
     # Gauge-constraint damping γ0 n_ν C, as in ∂tO and the cube: the state is in
     # INERTIAL-basis components (only the coordinates co-move), the slices are
     # t' = t, so n_ν = (-1,0,0,0) and C is the flat expression of the ORIGINAL
@@ -858,13 +857,12 @@ end
     Λixyz = Λi[block,ri,pi,qi]
     SqrtDetMetricxyz = SqrtDetMetric[block,ri,pi,qi]
 
-    # Two stencil windows: the flux terms read the SHIFTED state, the
-    # dissipation reads the original. `Ws` is filled by shell_shift_update!
-    # earlier in the same stage, so it is never mid-write here.
-    Or, Op, Oq = slice_outer_array(op,O,Oxyz,params,radial_extent,angular_extent,inds)
+    # The flux terms and the dissipation read the SHIFTED state. `Ws` is filled
+    # by shell_shift_update! earlier in the same stage, so it is never mid-write
+    # here.
     Wr, Wp, Wq = slice_outer_array(op,Ws,Wxyz,params,radial_extent,angular_extent,inds)
 
-    Of[inds...] = ∂tO_shift(op,gauge,Λ,Wr,Wp,Wq,Or,Op,Oq,Oxyz,Wxyz,Λi,Λixyz,
+    Of[inds...] = ∂tO_shift(op,gauge,Λ,Wr,Wp,Wq,Oxyz,Wxyz,Λi,Λixyz,
                             SqrtDetMetric,SqrtDetMetricxyz,
                             params,radial_extent,angular_extent,t,inds)
 

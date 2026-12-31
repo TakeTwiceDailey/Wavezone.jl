@@ -13,8 +13,10 @@
 #   5. Exact data on a moving body surface is that same flux form SAT.
 #   6. The moving shell's bulk RHS without dissipation changes the energy only
 #      through its faces, to round-off, so check 4 covers the whole shell.
+#   7. The moving shell's dissipation can only remove energy, whatever the state.
+#      CONTROL: the static shells' dissipation can add some on the same grid.
 
-using LinearAlgebra: Symmetric, eigvals
+using LinearAlgebra: Symmetric, cholesky, eigvals
 using Wavezone
 const WI = Wavezone
 
@@ -136,12 +138,12 @@ const WI = Wavezone
         dE, faces, scale = 0.0, 0.0, 0.0
         for I in idx
             inds = Tuple(I)
-            windows = WI.slice_outer_array(op, O, O[I], params, N, N, inds)
+            windows = WI.slice_outer_array(op, W, W[I], params, N, N, inds)
             rate = WI.∂tO_shift(op, WI.gauge_source(WI.PlaneWaveIC()), Λ,
-                WI.slice_outer_array(op, W, W[I], params, N, N, inds)..., windows..., O[I], W[I],
+                windows..., O[I], W[I],
                 Λi, Λi[I], J, J[I], params, N, N, 0.0, inds)
-            rate -= WI.diss_select(params) .* WI.BDissipation(
-                op, windows..., WI.ThreeTensor(Tuple(Λi[I])), params, N, N, inds)
+            rate -= WI.diss_select(params) .* last(WI.BDivDissipation(
+                op, windows..., Λi, Λi[I], J, J[I], params, N, N, inds))
             w = weight[I[2]]*weight[I[3]]*weight[I[4]]
             r = params.h^3*w*J[I]*sum(grad_energy(O[I], v) .* comps(rate))
             dE += r; scale += abs(r)
@@ -153,5 +155,47 @@ const WI = Wavezone
         end
         @test abs(faces) > 1e-6*scale                     # premise: the faces carry something
         @test abs(dE - faces) < 1e-12*scale
+    end
+
+    # The energy rate of the dissipation alone is a quadratic form in the state, one
+    # patch at a time (it does not couple patches): its largest eigenvalue, in
+    # variables where the energy is ½|y|².
+    @testset "moving-shell dissipation only removes energy" begin
+        N = 6
+        op = WI.Asymmetric(WI.DP31())
+        params = WI.Params(n=61, l=60.0, tmax=1.0, con_damp=0.0, inner_shell=true, excise=false,
+                           nr3=N, na3=N, R3_in=6.0, R3_out=11.0)
+        center = WI.ThreeVector(0.0, 0.0, 0.0); v = WI.ThreeVector(0.4, -0.25, 0.15)
+        idx = CartesianIndices((1:1, 1:N, 1:N, 1:N))
+        geom = map(idx) do I
+            x = WI.inner_shell_face_point(params, Tuple(I), center)
+            WI.outer_geometry(WI.outer_Jacobian3(params, WI.SVector{4,Float64}(0.0, x...), Tuple(I), center))
+        end
+        Λi = first.(geom); J = last.(geom)
+        H = [WI.H_table(op)[WI.stencil_id(i, N, WI.boundary_width(op))] for i in 1:N]
+        weight = [params.h^3*H[I[2]]*H[I[3]]*H[I[4]]*J[I] for I in idx]
+        E = [1.0 0 0 -v[1]; 0 1 0 -v[2]; 0 0 1 -v[3]; -v[1] -v[2] -v[3] 1]     # W = E U
+        L = cholesky(Symmetric(E)).U; Linv = inv(L)
+        weighted(U, I) = (W = map(u -> WI.shell_shift_state(u, v), U);
+            last(WI.BDivDissipation(op, WI.slice_outer_array(op, W, W[I], params, N, N, Tuple(I))...,
+                                    Λi, Λi[I], J, J[I], params, N, N, Tuple(I))))
+        center_only(U, I) = WI.BDissipation(op, WI.slice_outer_array(op, U, U[I], params, N, N, Tuple(I))...,
+                                            WI.ThreeTensor(Tuple(Λi[I])), params, N, N, Tuple(I))
+        function growth(dissipation)
+            A = zeros(4length(idx), 4length(idx))
+            U = fill(WI.Zero, size(idx))
+            for (q, K) in enumerate(idx), c in 1:4
+                U[K] = WI.StateVector(0.0, (Linv[:, c] ./ sqrt(weight[K]))...)
+                for (p, I) in enumerate(idx)
+                    # one axis at a time: other pairs of points do not couple
+                    count(a -> I[a] != K[a], 2:4) <= 1 || continue
+                    A[4p-3:4p, 4q-4+c] = sqrt(weight[I]) .* (L*comps(dissipation(U, I)))
+                end
+                U[K] = WI.Zero
+            end
+            return maximum(eigvals(Symmetric((A + A')/2)))
+        end
+        @test growth(weighted) < 1e-12
+        @test growth(center_only) > 1e-2
     end
 end

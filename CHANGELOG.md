@@ -11,6 +11,10 @@
   SAT as those seams. Before, it left out a term proportional to the body's
   tangential velocity, and the surface could add energy. Static runs and
   absorbing bodies are unchanged.
+- The artificial dissipation in the shells of moving bodies is weighted by the
+  cell volume and acts on the fields the shell's energy is built from, so it can
+  no longer add energy. In moving-binary runs the errors fell by 5 to 15%, at no
+  measurable cost. All other blocks are unchanged.
 
 ## 0.1.1 (2026-12-29)
 

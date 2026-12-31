@@ -700,6 +700,49 @@ Base.@propagate_inbounds @inline function BDissipation(op, Or, Op, Oq, Λi_cente
     StateVector(zero(dr.ψ), ψx_diss, ψy_diss, ψz_diss, Ψ_diss) / h
 end
 
+"""
+    BDivDissipation(op, Ur, Up, Uq, Λi, Λixyz, SqrtDetMetric, SqrtDetMetricxyz,
+                    params, radial_extent, angular_extent, inds) -> (div, dissipation)
+
+`BDiv` and the volume-weighted dissipation, for a co-moving shell (`∂tO_shift`).
+
+Per axis, with `n = grad ξ^a` and `J` the volume factor, the dissipation is
+`(1/J) √c D √c`, with `D` the operator's own dissipation: `c = J/|n|` on `n·ψ⃗` and
+`c = J|n|` on `Ψ`. `√c` stands on both sides of `D`, and `U` is the gradient of the
+shell's energy (the shifted state `W`), so this term cannot add energy on any map.
+`BDissipation`, used by the static shells, applies its weights at the center point
+only and is not bounded that way where the map varies.
+
+With the flux `F = J n·ψ⃗` and `q = √(J|n|)` the weighted fields are `F/q` and `q Ψ`,
+so one pass over the metric windows gives both results.
+"""
+Base.@propagate_inbounds @inline function BDivDissipation(op, Ur, Up, Uq, Λi, Λixyz,
+        SqrtDetMetric, SqrtDetMetricxyz, params, radial_extent, angular_extent, inds)
+    @unpack h = params
+    block, ri, pi, qi = inds
+    opr, opp, opq = axis_op(op, Val(:radial)), axis_op(op, Val(:p)), axis_op(op, Val(:q))
+    Λr = _slice_outer_axis(opr, Λi, Λixyz, radial_extent, ri, inds, Val(2))
+    Sr = _slice_outer_axis(opr, SqrtDetMetric, SqrtDetMetricxyz, radial_extent, ri, inds, Val(2))
+    Dr, dr = _axis_div_dissipation(opr, vs, Ur, Λr, Sr, Val(1), h, radial_extent, ri)
+    Λp = _slice_outer_axis(opp, Λi, Λixyz, angular_extent, pi, inds, Val(3))
+    Sp = _slice_outer_axis(opp, SqrtDetMetric, SqrtDetMetricxyz, angular_extent, pi, inds, Val(3))
+    Dp, dp = _axis_div_dissipation(opp, vp, Up, Λp, Sp, Val(2), h, angular_extent, pi)
+    Λq = _slice_outer_axis(opq, Λi, Λixyz, angular_extent, qi, inds, Val(4))
+    Sq = _slice_outer_axis(opq, SqrtDetMetric, SqrtDetMetricxyz, angular_extent, qi, inds, Val(4))
+    Dq, dq = _axis_div_dissipation(opq, vq, Uq, Λq, Sq, Val(3), h, angular_extent, qi)
+    return (Dr + Dp + Dq)/SqrtDetMetricxyz, (dr + dp + dq)/(h*SqrtDetMetricxyz)
+end
+@inline _axis_weight(Λi, S, ::Val{a}) where a = sqrt(S*sqrt(Λi[3a-2]^2 + Λi[3a-1]^2 + Λi[3a]^2))
+Base.@propagate_inbounds @inline function _axis_div_dissipation(opa, flux::F, U, Λi, S, ax::Val{a}, h, extent, i) where {F,a}
+    f = map(flux, U, Λi, S)
+    q = map((l,s)->_axis_weight(l,s,ax), Λi, S)
+    dψ = eps_diss(opa)*dissipation1d(opa, map(/, f, q), extent, i)*(S[1]/q[1])
+    dΨ = eps_diss(opa)*dissipation1d(opa, map((w,u)->w*u.Ψ, q, U), extent, i)*q[1]
+    l = Λi[1]
+    return div1d(opa, identity, f, h, extent, i),
+           StateVector(zero(dΨ), l[3a-2]*dψ, l[3a-1]*dψ, l[3a]*dψ, dΨ)
+end
+
 # --- generic per-axis stencil-window slicing --------------------------------
 #
 # Builds the (stencil_width(op)-wide, center-first) per-axis stencil window

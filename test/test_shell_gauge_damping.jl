@@ -27,7 +27,6 @@ const WG = Wavezone
         for i in eachindex(O); Ws[i] = WG.shell_shift_state(O[i],v); end
         rhs(gauge,inds) = WG.∂tO_shift(op,gauge,geom.Λ,
             WG.slice_outer_array(op,Ws,Ws[inds...],params,n,n,inds)...,
-            WG.slice_outer_array(op,O,O[inds...],params,n,n,inds)...,
             O[inds...],Ws[inds...],geom.Λi,geom.Λi[inds...],geom.SqrtDetMetric,
             geom.SqrtDetMetric[inds...],params,n,n,0.0,inds)
         γ0 = 0.7

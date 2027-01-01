@@ -126,40 +126,38 @@ end
 
 
 """
-    ∂tU_slow(op, model, gauge, ic, Ux, Uy, Uz, Uxyz, params, int_data, xs, t, ri, Ubar)
+    ∂tU_slow(op, model, gauge, ic, Ux, Uy, Uz, Uxyz, params, rows, xs, t, ri, Ubar)
 
 RHS of the first-order Klein-Gordon system at an inner-cube point close
-enough to an embedded boundary to need the interpolated/one-sided stencil
-data in `int_data` and the boundary SAT term `SAT_in` (the "slow branch" of
+enough to an embedded boundary to need the cut lines' closures (`rows`, from
+`cut_lines`) and the boundary SAT term `SAT_in` (the "slow branch" of
 `inner_rhs_update!`).
 """
-Base.@propagate_inbounds @inline function ∂tU_slow(op,model,gauge,ic,Ux,Uy,Uz,Uxyz,params,int_data,xs,t,ri,Ubar)
+Base.@propagate_inbounds @inline function ∂tU_slow(op,model,gauge,ic,Ux,Uy,Uz,Uxyz,params,rows,xs,t,ri,Ubar)
 
     @unpack h, n, m = params
-
-    xi,yi,zi = ri
 
     ψ = Uxyz.ψ; ψx = Uxyz.ψx; ψy = Uxyz.ψy; ψz = Uxyz.ψz; Ψ = Uxyz.Ψ
 
     ∂tψ = -Ψ
 
-    Cons = Grad(op,fψ,Ux,Uy,Uz,params,int_data,xi,yi,zi) .- (ψx,ψy,ψz)
+    Cons = Grad(op,fψ,Ux,Uy,Uz,params,rows) .- (ψx,ψy,ψz)
 
     γ2 = params.con_damp*damp_scale(params.damp_peak,params,xs,t)
-    (∂tψx,∂tψy,∂tψz) = Grad(op,ψu,Ux,Uy,Uz,params,int_data,xi,yi,zi) .+ γ2 .* Cons
+    (∂tψx,∂tψy,∂tψz) = Grad(op,ψu,Ux,Uy,Uz,params,rows) .+ γ2 .* Cons
 
-    ∂tΨ  = -Div(op,vx,vy,vz,Ux,Uy,Uz,params,int_data,xi,yi,zi) + m^2*ψ
+    ∂tΨ  = -Div(op,vx,vy,vz,Ux,Uy,Uz,params,rows) + m^2*ψ
 
     ∂tU  = StateVector(∂tψ,∂tψx,∂tψy,∂tψz,∂tΨ)
 
-    ∂tU += diss_select(params).*Dissipation(op,Ux,Uy,Uz,params,int_data,xi,yi,zi)
+    ∂tU += diss_select(params).*Dissipation(op,Ux,Uy,Uz,params,rows)
 
     ∂tU = add_cartesian_source(model,∂tU,Uxyz,xs,t,params)
 
     ∂tU = add_gauge_source(gauge,∂tU,Uxyz,FourVector(t,xs[1],xs[2],xs[3]),
                            damp_scale(params.gauge_damp_peak,params,xs,t))
 
-    ∂tU += SAT_in(op,ic,Ux,Uy,Uz,params,int_data,ri,t,Ubar)
+    ∂tU += SAT_in(op,ic,Ux,Uy,Uz,params,rows,ri,t,Ubar)
 
     return ∂tU
 
@@ -401,7 +399,7 @@ pass, because at this point the shell's own RHS has not yet been evaluated.
     # Explicit array slicing, no other array reads occur
     Uxyz = U[xi,yi,zi]
 
-    if φ > max_boundary_width(op) + 1  # fast branch
+    if !near_cut(op,φ,inds,n)  # fast branch
 
         Ux,Uy,Uz = slice_inner_array(op,U,Uxyz,params,inds)
 
@@ -411,11 +409,11 @@ pass, because at this point the shell's own RHS has not yet been evaluated.
 
     elseif φ > 0  # slow branch
 
-        int_data = find_boundary(op,Φ,φ,inds,params)
+        rows = cut_lines(op,Φ,inds,params)
 
-        Ux,Uy,Uz = slice_inner_array(op,U,Uxyz,params,int_data,inds)
+        Ux,Uy,Uz = slice_inner_array(op,U,Uxyz,params,rows,inds)
 
-        ∂tUxyz   = ∂tU_slow(op,model,gauge,ic,Ux,Uy,Uz,Uxyz,params,int_data,xs,t,inds,Ubar)
+        ∂tUxyz   = ∂tU_slow(op,model,gauge,ic,Ux,Uy,Uz,Uxyz,params,rows,xs,t,inds,Ubar)
 
         Uf[xi,yi,zi] = ∂tUxyz
 
@@ -1279,7 +1277,7 @@ GPU still sees one specialization per shell. `shell_bundle`
         for block in 1:6 @parallel (1:n,1:n) outer_boundary_update!(op_outer,ic,Os,Λgeom.Λ,params,nr,t_stage,block) end
     end
 
-    for face_index in 1:6  @parallel (1:n,1:n)  inner_face_sync!(op_inner,op_outer,Os,Us,Λgeom.Λ,params,face_index) end
+    for face_index in 1:6  @parallel (1:n,1:n)  inner_face_sync!(op_inner,op_outer,Os,Us,Φ,Λgeom.Λ,params,face_index) end
     if embedded_layer
         for face_index in 1:12
             launch_embedded_hyperboloidal_outer_face_sync!(

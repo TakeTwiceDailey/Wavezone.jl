@@ -37,9 +37,14 @@ With `excise=true`, the default, and an initial condition without its own geomet
 sphere at the centre of the cube. Its radius is `r_exc`, by default `l/14`. `R_orbit` sets it on a
 circular orbit. Initial conditions for binaries bring their own geometry and motion.
 
-The region must stay well inside the cube, and it must be convex. `solve` stops with an
-error that suggests a larger `n` if a sphere is too close to the cube face for the operator. It must also be resolved: too few
-points between two surfaces leave no room for the interior stencil.
+The region must be convex and stay inside the cube. For every operator, an excised sphere must be at
+least 4 grid cells from the cube faces, and two spheres at least 5 cells apart. Grid lines in between
+that are too short for the operator take a [narrower one](operators.md#Embedded-boundaries), at lower
+order. `solve` stops with an error if there is less room.
+
+With body-fitted shells the overlap needs more. With ``b`` the operator's boundary order, the outer
+surface of a shell must be ``b + 1`` cells from the cube faces, and ``\sqrt{3}\,b`` cells from the
+other body's hole in the cube.
 
 !!! note "Two bodies"
     A binary such as [`BinaryScalarChargeIC`](@ref) is excised as two spheres. The code also contains a

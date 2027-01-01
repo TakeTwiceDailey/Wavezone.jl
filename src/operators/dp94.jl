@@ -418,6 +418,9 @@ e_coeffs_table(::DP94)   = @table DP94Impl.e_coeffs
 H_table(::DP94)          = @table DP94Impl.H
 Halpha_table(::DP94)     = @table DP94Impl.Hα
 B_table(::DP94)         = @table DP94Impl.Bα
+S_table(::DP94)          = @table DP94Impl.S_coeffs
+Qmalpha_table(::DP94)    = @table DP94Impl.Qtmα
+Qpalpha_table(::DP94)    = @table DP94Impl.Qtpα
 sat_zero_range_l(::DP94) = @table DP94Impl.SAT_zero_range_l
 sat_zero_range_r(::DP94) = @table DP94Impl.SAT_zero_range_r
 

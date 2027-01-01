@@ -359,6 +359,9 @@ e_coeffs_table(::DP63)   = @table DP63Impl.e_coeffs
 H_table(::DP63)          = @table DP63Impl.H
 Halpha_table(::DP63)     = @table DP63Impl.Hα
 B_table(::DP63)         = @table DP63Impl.Bα
+S_table(::DP63)          = @table DP63Impl.S_coeffs
+Qmalpha_table(::DP63)    = @table DP63Impl.Qtmα
+Qpalpha_table(::DP63)    = @table DP63Impl.Qtpα
 sat_zero_range_l(::DP63) = @table DP63Impl.SAT_zero_range_l
 sat_zero_range_r(::DP63) = @table DP63Impl.SAT_zero_range_r
 

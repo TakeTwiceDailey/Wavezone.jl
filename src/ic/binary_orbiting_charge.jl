@@ -627,11 +627,10 @@ end
     excision_safety_checks(ic::BinaryScalarChargeIC, params, op)
 
 Geometry safety checks for the two-source excision boundary: asserts the
-two lobes stay topologically disjoint (`r_exc < R`), maintain enough
-clearance from each other and from the domain's cube edge for the
-operator's boundary stencil width, and that the boundary's motion satisfies
-the moving-boundary CFL bound. Called once at the top of `solve()`, ahead
-of the main timestepping loop, via dispatch on `ic` (overrides the generic
+two lobes stay topologically disjoint (`r_exc < R`), leave every grid line
+between them and to the cube faces enough points (`min_line_points`), and that the boundary's motion satisfies the
+moving-boundary CFL bound. Called once at the top of `solve()`, ahead of the
+main timestepping loop, via dispatch on `ic` (overrides the generic
 single-sphere check in `src/solve.jl`).
 """
 function excision_safety_checks(ic::BinaryScalarChargeIC, params, op)
@@ -639,7 +638,6 @@ function excision_safety_checks(ic::BinaryScalarChargeIC, params, op)
     excise || return nothing
     R = ic.R
     d = 2*R
-    margin = (2*max_boundary_width(op)+3)*h   # same margin style as the single-sphere check
 
     # The retarded null-cone equation is single-valued only for a timelike
     # prescribed worldline; this also keeps kappa=1-n⋅v strictly positive
@@ -658,8 +656,9 @@ function excision_safety_checks(ic::BinaryScalarChargeIC, params, op)
     # formulas are looser than that (2√(R(R-r_exc)) ≥ 2(R-r_exc)), so
     # applying them to spheres passed configurations with too little room.
     if excision_geometry(ic) isa TwoSpheres
-        gap_inner = 2*(R - r_exc)
+        check_body_gap(2*(R - r_exc), params, op)
         x_out = r_exc
+        margin = min_line_points(op)*h      # as the single-sphere check
     else
         # Lobes: near the saddle, Φpot(d/2+ε)=R-2ε²/d (quadratic in the
         # offset), giving the on-axis gap; the outward extent solves Φpot=r_exc
@@ -667,9 +666,10 @@ function excision_safety_checks(ic::BinaryScalarChargeIC, params, op)
         # r_exc/2 estimate except in the well-separated limit.
         gap_inner = 2*sqrt(R*(R - r_exc))
         x_out = (-(d-r_exc) + sqrt((d-r_exc)^2 + 2*r_exc*d)) / 2
+        margin = (2*max_boundary_width(op)+3)*h
+        @smart_assert gap_inner >= margin "the two excised regions leave a gap of $(gap_inner) between them, below the stencil margin $(margin); increase n or reduce r_exc"
     end
-    @smart_assert gap_inner >= margin "the two excised regions leave a gap of $(gap_inner) between them, below the stencil margin $(margin); increase n or reduce r_exc"
-    @smart_assert l/2 - (R + x_out) >= margin "an excised region reaches within $(l/2 - (R + x_out)) of the cube edge, below the stencil margin $(margin); increase n or l, or reduce r_exc"
+    @smart_assert l/2 - (R + x_out) >= margin "an excised region reaches within $(l/2 - (R + x_out)) of the cube edge, below the $(margin) that the grid lines there need; increase n or l, or reduce r_exc"
 
     # Boundary-motion CFL, same form as the single-sphere check.
     @smart_assert R*ic.ω*ht/h <= 1

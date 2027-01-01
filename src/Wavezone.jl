@@ -68,6 +68,7 @@ include("operators/dp42_disp.jl")
 include("operators/dp52_disp.jl")
 include("operators/dp63_disp.jl")
 include("operators/dp73_disp.jl")
+include("operators/short_lines.jl")
 
 # Dispatchable initial-condition hierarchy.
 include("ic/abstract.jl")

@@ -124,17 +124,14 @@ function excision_safety_checks(ic, params, op)
 
     excise || return nothing
 
-    # Resolution safeguard: a "slow branch" grid point can
-    # sit up to (max_boundary_width+1) grid cells outside the true
-    # excision surface, and ray_intersection's own crossing search then
-    # walks up to (boundary_width+2) cells further from THAT point -- so
-    # the farthest any array access can reach from the origin is
-    # R_orbit + r_exc + (2*max_boundary_width+3)*h (triangle inequality
-    # against the center, not just the sphere's own surface).
-    cells = 2*max_boundary_width(op)+3
+    # The grid lines between the sphere and a cube face need as many points as
+    # the narrowest operator they can take (`cut_line`).
+    cells = min_line_points(op)
     room = l/2 - (R_orbit + r_exc)
     @smart_assert room > 0 "the excised sphere (R_orbit=$R_orbit, r_exc=$r_exc) reaches the cube face at l/2=$(l/2); reduce r_exc or R_orbit, or increase l"
-    @smart_assert room >= cells*h "the grid is too coarse for this excised sphere: the operator needs $cells grid cells between the sphere and the cube face, and there are only $(round(room/h; digits=1)). Use n >= $(ceil(Int, 1 + cells*l/room)), an operator with a narrower boundary closure, or excise=false"
+    @smart_assert room >= cells*h "the grid is too coarse for this excised sphere: there must be $cells grid cells between the sphere and the cube face, and there are only $(round(room/h; digits=1)). Use n >= $(ceil(Int, 1 + cells*l/room)), or excise=false"
+
+    excision_geometry(ic) isa TwoSpheres && check_body_gap(2*(R_orbit - r_exc), params, op)
 
     # Boundary-motion CFL: the excision boundary must move no more than
     # ~1 grid cell per timestep, or ray_intersection's fixed-depth
@@ -142,6 +139,21 @@ function excision_safety_checks(ic, params, op)
     # crossing entirely.
     @smart_assert R_orbit == 0 || R_orbit*ω*ht/h <= 1 "the excised sphere moves $(R_orbit*ω*ht/h) grid cells per time step, more than one; reduce CFL or ω"
 
+    return nothing
+end
+
+"""
+    check_body_gap(gap, params, op)
+
+Refuses two excised spheres whose surfaces, `gap` apart, are too close for the grid lines between
+them. A line of length `L*h` has at least `L-1` points and none is shorter than the gap, so
+`min_line_points(op) + 1` cells are enough. That is 5 cells for every operator: a line with too
+few points for the grid's operator takes a narrower one (`cut_line`).
+"""
+function check_body_gap(gap, params, op)
+    @unpack h = params
+    cells = min_line_points(op) + 1
+    @smart_assert gap >= cells*h "the two excised spheres are $(round(gap/h; digits=1)) grid cells apart, and the grid lines between them need $cells; increase n, or reduce r_exc or R3_out"
     return nothing
 end
 

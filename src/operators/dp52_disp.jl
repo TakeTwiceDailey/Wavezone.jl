@@ -307,6 +307,9 @@ e_coeffs_table(::DP52Dispersive)   = @table DP52DispImpl.e_coeffs
 H_table(::DP52Dispersive)          = @table DP52DispImpl.H
 Halpha_table(::DP52Dispersive)     = @table DP52DispImpl.Hα
 B_table(::DP52Dispersive)         = @table DP52DispImpl.Bα
+S_table(::DP52Dispersive)          = @table DP52DispImpl.S_coeffs
+Qmalpha_table(::DP52Dispersive)    = @table DP52DispImpl.Qtmα
+Qpalpha_table(::DP52Dispersive)    = @table DP52DispImpl.Qtpα
 sat_zero_range_l(::DP52Dispersive) = @table DP52DispImpl.SAT_zero_range_l
 sat_zero_range_r(::DP52Dispersive) = @table DP52DispImpl.SAT_zero_range_r
 

@@ -114,18 +114,18 @@ const TEST_TMAX = 1.0
             end
         end
 
-        static = refusal(Wavezone.DP94(); n=41)
+        static = refusal(Wavezone.DP94(); n=41, r_exc=41.0)
         @test occursin("too coarse for this excised sphere", static)
-        moving = refusal(Wavezone.DP52(); n=41, R_orbit=20.0)
+        moving = refusal(Wavezone.DP52(); n=41, R_orbit=34.0)
         @test occursin("too coarse for this excised sphere", moving)
         @test occursin("reaches the cube face", refusal(Wavezone.DP52(); n=41, r_exc=60.0))
-        @test occursin("below the stencil margin",
-                       refusal(Wavezone.DP52(), Wavezone.BinaryScalarChargeIC(m=0.0); n=33))
+        @test occursin("the grid lines between them need",
+                       refusal(Wavezone.DP52(), Wavezone.BinaryScalarChargeIC(m=0.0); n=33, r_exc=10.0))
 
         # The suggested n is enough.
         n_ok = parse(Int, match(r"Use n >= (\d+)", static)[1])
         @test n_ok > 41
-        @test refusal(Wavezone.DP94(); n=n_ok) == ""
+        @test refusal(Wavezone.DP94(); n=n_ok, r_exc=41.0) == ""
     end
 
 end

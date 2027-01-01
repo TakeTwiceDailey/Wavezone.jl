@@ -302,6 +302,9 @@ e_coeffs_table(::DP42)   = @table DP42Impl.e_coeffs
 H_table(::DP42)          = @table DP42Impl.H
 Halpha_table(::DP42)     = @table DP42Impl.Hα
 B_table(::DP42)         = @table DP42Impl.Bα
+S_table(::DP42)          = @table DP42Impl.S_coeffs
+Qmalpha_table(::DP42)    = @table DP42Impl.Qtmα
+Qpalpha_table(::DP42)    = @table DP42Impl.Qtpα
 sat_zero_range_l(::DP42) = @table DP42Impl.SAT_zero_range_l
 sat_zero_range_r(::DP42) = @table DP42Impl.SAT_zero_range_r
 

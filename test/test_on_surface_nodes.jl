@@ -32,8 +32,8 @@ function on_surface_crossings(op, Φ, nodes, params)
         φ = Φ[inds...]
         φ > 0 || continue
         count += 1
-        int = Wavezone.find_boundary(op, Φ, φ, inds, params)
-        right, left = int[a], int[7-a]
+        right = Wavezone.line_crossing(op, Φ, inds, 2, Val(a), params)
+        left  = Wavezone.line_crossing(op, Φ, inds, 1, Val(a), params)
         i = inds[a]
         expected = αmin < 0 ? (0.0, node[a]) : (1.0, i)
         found = s > 0 ? left : right

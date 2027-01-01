@@ -356,6 +356,9 @@ e_coeffs_table(::DP63Dispersive)   = @table DP63DispImpl.e_coeffs
 H_table(::DP63Dispersive)          = @table DP63DispImpl.H
 Halpha_table(::DP63Dispersive)     = @table DP63DispImpl.Hα
 B_table(::DP63Dispersive)         = @table DP63DispImpl.Bα
+S_table(::DP63Dispersive)          = @table DP63DispImpl.S_coeffs
+Qmalpha_table(::DP63Dispersive)    = @table DP63DispImpl.Qtmα
+Qpalpha_table(::DP63Dispersive)    = @table DP63DispImpl.Qtpα
 sat_zero_range_l(::DP63Dispersive) = @table DP63DispImpl.SAT_zero_range_l
 sat_zero_range_r(::DP63Dispersive) = @table DP63DispImpl.SAT_zero_range_r
 

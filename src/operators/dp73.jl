@@ -360,6 +360,9 @@ e_coeffs_table(::DP73)   = @table DP73Impl.e_coeffs
 H_table(::DP73)          = @table DP73Impl.H
 Halpha_table(::DP73)     = @table DP73Impl.Hα
 B_table(::DP73)         = @table DP73Impl.Bα
+S_table(::DP73)          = @table DP73Impl.S_coeffs
+Qmalpha_table(::DP73)    = @table DP73Impl.Qtmα
+Qpalpha_table(::DP73)    = @table DP73Impl.Qtpα
 sat_zero_range_l(::DP73) = @table DP73Impl.SAT_zero_range_l
 sat_zero_range_r(::DP73) = @table DP73Impl.SAT_zero_range_r
 

@@ -23,12 +23,17 @@
 #                                  boundary operator; Qtp+Qtm^T = B is the SBP
 #                                  identity generalized to an embedded/cut
 #                                  boundary at fractional position alpha)
-#   dissipation1d(k, Uslice, h, n, i)              -> Float64   (+ int_data overload)
+#   S_table(k), Qmalpha_table(k), Qpalpha_table(k) -> the dissipation rows and
+#                                  the alpha-polynomial rows of H D- and H D+,
+#                                  which short_lines.jl stacks for the cut lines
+#   dissipation1d(k, Uslice, h, n, i)              -> Float64   (+ embedded overload)
 #   zero_interpolation(k, ϕ, inds, dir)            -> Float64   (order-dependent, NOT shared across operators)
 # plus, on the wrapped Asymmetric{K}/Centered{K} (never on the bare kernel --
 # see below):
-#   grad1d(op, f, Uslice, h, n, i)                 -> Float64   (+ int_data overload: grad1d(op, f, Uslice, intl, intr, h, i))
-#   div1d(op, v, Uslice, h, n, i)                  -> Float64   (+ int_data overload)
+#   grad1d(op, f, Uslice, h, n, i)                 -> Float64   (+ embedded overload: grad1d(op, f, Uslice, intl, intr, h, i))
+#   div1d(op, v, Uslice, h, n, i)                  -> Float64   (+ embedded overload)
+# The embedded overloads define the scheme on one cut line, with intl = (αl, nl) and
+# intr = (αr, nr). The tests use them; the kernels read the same rows from short_lines.jl.
 #
 # grad1d/div1d are deliberately distinct: for Asymmetric{K}, Grad uses the
 # "minus" (backward-biased) stencil while Div uses the "plus" (forward-biased)
@@ -97,10 +102,14 @@ A new kernel `k` needs these methods:
 - `tau_sat(k)`, `eps_diss(k)`: penalty and dissipation strength
 - `offsets_table(k)`, `H_table(k)`, `Halpha_table(k)`, `B_table(k)`: stencil offsets, norm
   weights on a plain and on an embedded boundary, and boundary operator
+- `e_coeffs_table(k)`, `S_table(k)`, `Qmalpha_table(k)`, `Qpalpha_table(k)`,
+  `sat_zero_range_l(k)`, `sat_zero_range_r(k)`: the rows of a cut line, for its boundary state,
+  dissipation and derivatives
 - `dissipation1d(k, ...)`, `zero_interpolation(k, ...)`
 
 It also needs `grad1d` and `div1d` for the wrapped operator, `Asymmetric{K}` or
-`Centered{K}`. The files `src/operators/dp*.jl` are examples.
+`Centered{K}`, and a place in the list of kernels in `src/operators/short_lines.jl`. The files
+`src/operators/dp*.jl` are examples.
 """
 abstract type SpatialOperatorKernel end
 
@@ -308,6 +317,25 @@ between `|alpha_min|` and `|alpha_min| + 1` are revealed within a step.
 # operator needing to know about composition.
 
 """
+    CutRow(sid, α, αl, αr, cutl, cutr)
+
+A cut point's place on one of its three grid lines, from `cut_line`: its row `sid` of the
+line's stacked tables (`src/operators/short_lines.jl`), the offset `α` that row takes, and the
+offsets of the crossings below (`αl`) and above (`αr`). `cutl` and `cutr` say whether the line
+ends at an excised surface on that side, as opposed to a cube face, where the offset is 0 and the
+penalty belongs to `inner_face_sync!`.
+"""
+struct CutRow{T}
+    sid::Int
+    α::T
+    αl::T
+    αr::T
+    cutl::Bool
+    cutr::Bool
+end
+const CutRows = NTuple{3,CutRow{Data.Number}}
+
+"""
     Grad(op, f, Ux, Uy, Uz, params, xi, yi, zi)
 
 Gradient of scalar field `f`, one 1D stencil per axis (`grad1d`, via
@@ -320,12 +348,11 @@ Base.@propagate_inbounds @inline function Grad(op, f, Ux, Uy, Uz, params, xi, yi
      grad1d(axis_op(op, Val(:z)), f, Uz, h, n, zi))
 end
 
-Base.@propagate_inbounds @inline function Grad(op, f, Ux, Uy, Uz, params, int_data, xi, yi, zi)
+Base.@propagate_inbounds @inline function Grad(op, f, Ux, Uy, Uz, params, rows::CutRows)
     @unpack h = params
-    intxr,intyr,intzr,intzl,intyl,intxl = int_data
-    (grad1d(axis_op(op, Val(:x)), f, Ux, intxl, intxr, h, xi),
-     grad1d(axis_op(op, Val(:y)), f, Uy, intyl, intyr, h, yi),
-     grad1d(axis_op(op, Val(:z)), f, Uz, intzl, intzr, h, zi))
+    (cut_grad1d(axis_op(op, Val(:x)), f, Ux, rows[1], h),
+     cut_grad1d(axis_op(op, Val(:y)), f, Uy, rows[2], h),
+     cut_grad1d(axis_op(op, Val(:z)), f, Uz, rows[3], h))
 end
 
 """
@@ -341,12 +368,11 @@ Base.@propagate_inbounds @inline function Div(op, vx, vy, vz, Ux, Uy, Uz, params
     div1d(axis_op(op, Val(:z)), vz, Uz, h, n, zi)
 end
 
-Base.@propagate_inbounds @inline function Div(op, vx, vy, vz, Ux, Uy, Uz, params, int_data, xi, yi, zi)
+Base.@propagate_inbounds @inline function Div(op, vx, vy, vz, Ux, Uy, Uz, params, rows::CutRows)
     @unpack h = params
-    intxr,intyr,intzr,intzl,intyl,intxl = int_data
-    div1d(axis_op(op, Val(:x)), vx, Ux, intxl, intxr, h, xi) +
-    div1d(axis_op(op, Val(:y)), vy, Uy, intyl, intyr, h, yi) +
-    div1d(axis_op(op, Val(:z)), vz, Uz, intzl, intzr, h, zi)
+    cut_div1d(axis_op(op, Val(:x)), vx, Ux, rows[1], h) +
+    cut_div1d(axis_op(op, Val(:y)), vy, Uy, rows[2], h) +
+    cut_div1d(axis_op(op, Val(:z)), vz, Uz, rows[3], h)
 end
 
 """
@@ -368,48 +394,44 @@ Base.@propagate_inbounds @inline function Dissipation(op, Ux, Uy, Uz, params, xi
      eps_diss(opz)*dissipation1d(opz, Uz, n, zi)) / h
 end
 
-Base.@propagate_inbounds @inline function Dissipation(op, Ux, Uy, Uz, params, int_data, xi, yi, zi)
+Base.@propagate_inbounds @inline function Dissipation(op, Ux, Uy, Uz, params, rows::CutRows)
     @unpack h = params
-    intxr,intyr,intzr,intzl,intyl,intxl = int_data
     opx, opy, opz = axis_op(op, Val(:x)), axis_op(op, Val(:y)), axis_op(op, Val(:z))
-    (eps_diss(opx)*dissipation1d(opx, Ux, intxl, intxr, xi) +
-     eps_diss(opy)*dissipation1d(opy, Uy, intyl, intyr, yi) +
-     eps_diss(opz)*dissipation1d(opz, Uz, intzl, intzr, zi)) / h
+    (eps_diss(opx)*cut_dissipation1d(opx, Ux, rows[1]) +
+     eps_diss(opy)*cut_dissipation1d(opy, Uy, rows[2]) +
+     eps_diss(opz)*cut_dissipation1d(opz, Uz, rows[3])) / h
 end
 
 """
-    SAT_in(op, ic, Ux, Uy, Uz, params, int_data, inds, t, Ubar)
+    SAT_in(op, ic, Ux, Uy, Uz, params, rows, inds, t, Ubar)
 
 Sum of the three per-direction `SAT_line` embedded/excision-boundary
 penalty terms (`SAT_line` itself is defined in `core/boundary.jl`; only
 resolved when `SAT_in` is called, so include order doesn't matter).
 """
-Base.@propagate_inbounds @inline function SAT_in(op, ic, Ux, Uy, Uz, params, int_data, inds, t, Ubar)
+Base.@propagate_inbounds @inline function SAT_in(op, ic, Ux, Uy, Uz, params, rows, inds, t, Ubar)
     xi, yi, zi = inds
-    (αrx,nrx),(αry,nry),(αrz,nrz),(αlz,nlz),(αly,nly),(αlx,nlx) = int_data
+    rx, ry, rz = rows
     opx, opy, opz = axis_op(op, Val(:x)), axis_op(op, Val(:y)), axis_op(op, Val(:z))
-    sidx = stencil_id(xi, nlx, nrx, boundary_width(opx))
-    sidy = stencil_id(yi, nly, nry, boundary_width(opy))
-    sidz = stencil_id(zi, nlz, nrz, boundary_width(opz))
     # Donor states for this point's two crossings on each axis line. Index 1
     # is the LOWER-coordinate crossing and index 2 the upper: for a convex
     # surface a band point on the low side reaches the surface going UP (the
     # `αr` branch, hitting the lower crossing) and one on the high side going
     # DOWN (`αl`, the upper crossing) -- which is the same convention as
     # "αl always names the larger-coordinate crossing". The invalid side is
-    # already zeroed by sat_zero_range_l/r, so both are read unconditionally
+    # already zeroed (`line_depth`), so both are read unconditionally
     # and no branch is needed.
     Dx, Dy, Dz = Ubar
     geom = excision_geometry(ic)
-    dx = donor_pair(geom, Dx, yi, zi, opx, params, αlx, αrx, sidx, inds, (1,0,0), t)
-    dy = donor_pair(geom, Dy, xi, zi, opy, params, αly, αry, sidy, inds, (0,1,0), t)
-    dz = donor_pair(geom, Dz, xi, yi, opz, params, αlz, αrz, sidz, inds, (0,0,1), t)
+    dx = donor_pair(geom, Dx, yi, zi, opx, params, rx.αl, rx.αr, rx.sid, inds, (1,0,0), t)
+    dy = donor_pair(geom, Dy, xi, zi, opy, params, ry.αl, ry.αr, ry.sid, inds, (0,1,0), t)
+    dz = donor_pair(geom, Dz, xi, yi, opz, params, rz.αl, rz.αr, rz.sid, inds, (0,0,1), t)
     sum((
-        SAT_line(opx, ic, Ux, params, (αlx,αrx), sidx, inds, (1,0,0), t,
+        SAT_line(opx, ic, Ux, params, rx, inds, (1,0,0), t,
                  dx[1], dx[2]),                               # X
-        SAT_line(opy, ic, Uy, params, (αly,αry), sidy, inds, (0,1,0), t,
+        SAT_line(opy, ic, Uy, params, ry, inds, (0,1,0), t,
                  dy[1], dy[2]),                               # Y
-        SAT_line(opz, ic, Uz, params, (αlz,αrz), sidz, inds, (0,0,1), t,
+        SAT_line(opz, ic, Uz, params, rz, inds, (0,0,1), t,
                  dz[1], dz[2])                                # Z
     ))
 end
@@ -420,7 +442,7 @@ end
 This band point's two donor states, `(Udl, Udr)`, for one axis family.
 
 **One sphere** reads slots 2 and 1 unconditionally, with the invalid side
-already zeroed by `sat_zero_range_l/r`.
+already zeroed (`line_depth`).
 
 **Two spheres need the body**, because a line can meet both; `overlap_slot`
 gives body 1 slots 1:2 and body 2 slots 3:4. The body is resolved from each
@@ -450,8 +472,9 @@ Base.@propagate_inbounds @inline function donor_pair(::TwoSpheres, D, i1, i2, op
                                                      αl, αr, sid, inds, cart, t)
     @unpack h, l = params
     x, y, z = coord(inds, h, l)
-    xl = (x,y,z) .- (cart .* ((αl + sid - 1)*h))
-    xr = (x,y,z) .+ (cart .* ((αr + (2*boundary_width(opa) + 1 - sid))*h))
+    depth = line_depth(opa)[sid]
+    xl = (x,y,z) .- (cart .* ((αl + depth[1])*h))
+    xr = (x,y,z) .+ (cart .* ((αr + depth[2])*h))
     c  = excision_center(t, params)
     wl = _body1_weight(xl, c)
     wr = _body1_weight(xr, c)
@@ -784,16 +807,19 @@ Base.@propagate_inbounds @generated function _slice_axis(op, U, Uxyz, extent, i,
     end
 end
 
-Base.@propagate_inbounds @generated function _slice_axis(op, U, Uxyz, nl, nr, i, inds, ::Val{axis}) where axis
-    opi = op.instance
-    b = boundary_width(opi)
-    N = stencil_width(opi) - 1
+"""
+    _slice_line(op, U, Uxyz, sid, inds, ::Val{axis})
+
+The window of a cut line's row `sid` (`cut_line`), as `_slice_axis`. The entries a
+narrower operator does not use have offset 0 and weight 0.
+"""
+Base.@propagate_inbounds @generated function _slice_line(op, U, Uxyz, sid, inds, ::Val{axis}) where axis
+    N = stencil_width(op.instance) - 1
     elems = ntuple(k -> axis == 1 ? :(U[xi+off[sid,$k],yi,zi]) :
                          axis == 2 ? :(U[xi,yi+off[sid,$k],zi]) :
                                      :(U[xi,yi,zi+off[sid,$k]]), N)
     quote
-        off = offsets_table(op)
-        sid = stencil_id(i, nl, nr, $b)
+        off = line_offsets(op)
         (xi, yi, zi) = inds
         (Uxyz, $(elems...))
     end
@@ -829,12 +855,10 @@ Base.@propagate_inbounds @inline function slice_inner_array(op, U, Uxyz, params,
     return Ux, Uy, Uz
 end
 
-Base.@propagate_inbounds @inline function slice_inner_array(op, U, Uxyz, params, int_data, inds)
-    xi, yi, zi = inds
-    (_,nrx),(_,nry),(_,nrz),(_,nlz),(_,nly),(_,nlx) = int_data
-    Ux = _slice_axis(axis_op(op, Val(:x)), U, Uxyz, nlx, nrx, xi, inds, Val(1))
-    Uy = _slice_axis(axis_op(op, Val(:y)), U, Uxyz, nly, nry, yi, inds, Val(2))
-    Uz = _slice_axis(axis_op(op, Val(:z)), U, Uxyz, nlz, nrz, zi, inds, Val(3))
+Base.@propagate_inbounds @inline function slice_inner_array(op, U, Uxyz, params, rows::CutRows, inds)
+    Ux = _slice_line(axis_op(op, Val(:x)), U, Uxyz, rows[1].sid, inds, Val(1))
+    Uy = _slice_line(axis_op(op, Val(:y)), U, Uxyz, rows[2].sid, inds, Val(2))
+    Uz = _slice_line(axis_op(op, Val(:z)), U, Uxyz, rows[3].sid, inds, Val(3))
     return Ux, Uy, Uz
 end
 

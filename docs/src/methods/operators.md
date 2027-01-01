@@ -43,6 +43,12 @@ order of accuracy hold for every offset in the operator's range. For positive ``
 boundary value is extrapolated from the grid, and for negative ``\alpha`` it is interpolated. In
 three dimensions the operators are applied line by line.
 
+The two boundaries of a line each need as many points as the operator's closure is wide: 4, 8, 12 or
+16 points in total for boundary order 1, 2, 3 or 4. A line between two excised bodies, or between a
+body and a face of the cube, can be shorter than that. It then takes the widest of `DP73`, `DP52` and `DP31` that fits, over its whole length, so
+that 4 points are enough for every operator. Each line still has the SBP property, at the order of the
+operator it takes.
+
 !!! warning "What is proven and what is tested"
     In one dimension the embedded scheme has an energy estimate, so it is provably stable. No such
     estimate is known in two or three dimensions with an embedded boundary. There, stability has

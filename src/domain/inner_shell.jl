@@ -579,23 +579,27 @@ function inner_shell_safety_checks(ic, params, op)
     @smart_assert excision_bc(ic) isa InterfaceExcisionBC "an inner shell gives its state to the cube's crossings as interface donors, so the initial condition's excision_bc must be InterfaceExcisionBC, got $(typeof(excision_bc(ic))); for the built-in initial conditions pass shell_interface=true"
     overlap_safety_checks(params, op)
 
-    # The CARTESIAN cut surface must clear the cube seam by the stencil-reach
-    # margin of excision_safety_checks: along a grid line, the cut's embedded
-    # closure and the face's SBP closure (bw points each) need interior between.
-    # The cut is the cube's sphere r_exc = R3_out − shell_gap·h, INSIDE the
-    # shell, not R3_out. The binary IC asserts the same r_exc margin
-    # (excision_safety_checks); it is repeated here so every IC gets it.
-    margin = (2*bw+3)*h
+    # The grid lines between the CARTESIAN cut surface and the cube faces need
+    # `min_line_points`. The cut is the cube's sphere r_exc = R3_out − shell_gap·h,
+    # INSIDE the shell, not R3_out. `excision_safety_checks` asserts the same; it
+    # is repeated here so every IC gets it.
+    margin = min_line_points(op)*h
     @unpack r_exc = params
-    @smart_assert l/2 - (R_orbit + r_exc) >= margin "the cube's cut sphere r_exc=$r_exc leaves $(l/2-(R_orbit+r_exc)) to the cube seam, below the stencil margin $margin"
+    @smart_assert l/2 - (R_orbit + r_exc) >= margin "the cube's cut sphere r_exc=$r_exc leaves $(l/2-(R_orbit+r_exc)) to the cube seam, below the $margin that the grid lines there need"
     # What reaches past R3_out is the ring's cube interpolation
     # (`shell_overlap_update!`): a (deg+1)^3 window that extends deg cells
-    # outward from the ring node, √3 that diagonally. It must lie inside the
-    # cube, so the window is never clamped against the face. One more cell of
-    # slack.
+    # outward from the ring node along each axis. It must lie inside the cube,
+    # so the window is never clamped against the face. One more cell of slack.
     deg = overlap_degree(op)
-    ring_reach = (sqrt(3)*deg + 1)*h
+    ring_reach = (deg + 1)*h
     @smart_assert l/2 - (R_orbit + R3_out) >= ring_reach "the shell's outer ring R3_out=$R3_out leaves $(l/2-(R_orbit+R3_out)) to the cube face, below its interpolation reach $ring_reach"
+
+    # Two bodies: the same window, sqrt(3)*deg cells across its diagonal, must
+    # read only evolved cube points, so stay outside the other body's cut sphere.
+    if params.n_shells == 2
+        room = 2*R_orbit - R3_out - r_exc
+        @smart_assert room >= sqrt(3)*deg*h "the shell's outer ring R3_out=$R3_out leaves $room to the other body's cut sphere r_exc=$r_exc, below its interpolation reach $(sqrt(3)*deg*h); increase n, or reduce R3_out"
+    end
 
     # Transfer (iii) fills everything the SHELL covers, down to `R3_in`, and
     # returns Zero inside it -- so it can no longer extrapolate past the inner

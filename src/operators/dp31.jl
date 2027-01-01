@@ -250,6 +250,9 @@ e_coeffs_table(::DP31)   = @table DP31Impl.e_coeffs
 H_table(::DP31)          = @table DP31Impl.H
 Halpha_table(::DP31)     = @table DP31Impl.Hα
 B_table(::DP31)         = @table DP31Impl.Bα
+S_table(::DP31)          = @table DP31Impl.S_coeffs
+Qmalpha_table(::DP31)    = @table DP31Impl.Qtmα
+Qpalpha_table(::DP31)    = @table DP31Impl.Qtpα
 sat_zero_range_l(::DP31) = @table DP31Impl.SAT_zero_range_l
 sat_zero_range_r(::DP31) = @table DP31Impl.SAT_zero_range_r
 

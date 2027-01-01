@@ -1,6 +1,6 @@
 # Spatial operator unit tests -- SBP summation-by-parts identity,
 # polynomial-exactness / order-of-accuracy, and dissipation sign, for all
-# 12 operators. Built entirely on the embedded-boundary (int_data) interface
+# 12 operators. Built entirely on the embedded-boundary interface
 # -- grad1d/div1d/dissipation1d's (alpha,n) overload, which evaluates the
 # boundary coefficients' alpha-polynomials (Qtpα/Hα/etc.) -- swept across
 # each operator's full alpha_range, rather than testing the plain (no-alpha)

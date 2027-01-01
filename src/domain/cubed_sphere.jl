@@ -1,6 +1,6 @@
 # Cubed-sphere outer-shell geometry and inner excision-boundary finding: maps
 # between cube and sphere coordinates, computes the outer-shell Jacobian, and
-# locates the level-set crossing (find_boundary/ray_intersection) that
+# locates the level-set crossing (cut_line/ray_intersection) that
 # separates the excised interior from the active domain.
 
 """
@@ -263,34 +263,6 @@ cube-to-sphere map at grid point `inds`, via `ForwardDiff.jacobian` over
 end
 
 """
-    find_boundary(op, Φ, φ, inds, params)
-
-Locates the excision-boundary crossing along all 6 axis directions from
-grid point `inds`, via `ray_intersection`. Returns a 6-tuple of
-`(α, n)` pairs (fractional offset, bounding grid index) in
-`(+x,+y,+z,-z,-y,-x)` order, consumed by the near-boundary stencil
-machinery (`slice_inner_array`, `SAT_in`).
-"""
-Base.@propagate_inbounds @inline function find_boundary(op,Φ,φ,inds,params)
-
-    @unpack n = params
-
-    φ > max_boundary_width(op) + 1 && return ((zero(Data.Number),n),(zero(Data.Number),n),(zero(Data.Number),n),(zero(Data.Number),1),(zero(Data.Number),1),(zero(Data.Number),1))
-
-    return (
-
-        ray_intersection(op,Φ,inds,2,1,params),   # +x
-        ray_intersection(op,Φ,inds,2,2,params),   # +y
-        ray_intersection(op,Φ,inds,2,3,params),   # +z
-
-        ray_intersection(op,Φ,inds,1,3,params),   # -z
-        ray_intersection(op,Φ,inds,1,2,params),   # -y
-        ray_intersection(op,Φ,inds,1,1,params)    # -x
-    )
-
-end
-
-"""
     ray_intersection(op, ϕ, inds, sind, cart, params)
 
 Searches along axis `cart` (direction `sind`) from grid point `inds` for
@@ -323,6 +295,8 @@ Base.@propagate_inbounds @inline function ray_intersection(op,ϕ,inds,sind,cart,
 
             inds1 = inds .+ i.*dir
             inds2 = inds .+ (i+1).*dir
+
+            1 <= inds2[cart] <= n || break   # the cube face
 
             ϕ1 = ϕ[inds1...]
             ϕ2 = ϕ[inds2...]
@@ -363,6 +337,120 @@ Base.@propagate_inbounds @inline function ray_intersection(op,ϕ,inds,sind,cart,
     return (zero(Data.Number), (1,n)[sind])
 
 end
+
+const _AXES = (Val(:x), Val(:y), Val(:z))
+
+"""Φ at the node `m` along axis `a` of the grid line through `(xi, yi, zi)`."""
+Base.@propagate_inbounds @inline _Φ_axis(Φ, xi, yi, zi, m, ::Val{1}) = Φ[m, yi, zi]
+Base.@propagate_inbounds @inline _Φ_axis(Φ, xi, yi, zi, m, ::Val{2}) = Φ[xi, m, zi]
+Base.@propagate_inbounds @inline _Φ_axis(Φ, xi, yi, zi, m, ::Val{3}) = Φ[xi, yi, m]
+
+"""
+    line_points(Φ, inds, Val(a), n, m) -> Int
+
+The number of evolved nodes on the axis-`a` grid line through the evolved node `inds`, up to an
+excised node or a cube face on either side, or `m` if there are at least `m`. Every node of the
+line gets the same answer.
+"""
+Base.@propagate_inbounds @inline function line_points(Φ, inds, ax::Val{a}, n, m) where {a}
+    xi, yi, zi = inds
+    c = 1
+    for s in (-1, 1)
+        j = inds[a] + s
+        while true
+            c >= m && return m
+            (j < 1 || j > n) && break
+            _Φ_axis(Φ, xi, yi, zi, j, ax) <= 0 && break
+            c += 1
+            j += s
+        end
+    end
+    return c
+end
+
+"""
+    near_cut(op, φ, inds, n) -> Bool
+
+Whether the evolved point `inds`, `φ` cells from the nearest excised surface, needs `cut_lines`:
+because a closure at the surface reaches it, or because it can lie on a line between the surface
+and a cube face that is too short for the operator. Every point of such a line is within
+`2*max_boundary_width(op)` cells of both.
+"""
+@inline function near_cut(op, φ, inds, n)
+    b = max_boundary_width(op)
+    φ <= b + 1 && return true
+    φ > 2b && return false
+    x, y, z = inds
+    return min(x - 1, n - x, y - 1, n - y, z - 1, n - z) < 2b
+end
+
+# Which of a line's operators it takes: the widest that fits.
+Base.@propagate_inbounds @inline _line_level(::Tuple{Any}, Φ, inds, ax, n) = 1
+Base.@propagate_inbounds @inline function _line_level(ops::Tuple, Φ, inds, ax, n)
+    m = line_points(Φ, inds, ax, n, 2*boundary_width(ops[1]))
+    return 1 + sum(map(o -> Int(m < 2*boundary_width(o)), Base.front(ops)))
+end
+
+"""
+    cut_line(op, Φ, inds, Val(a), params) -> CutRow
+
+The axis-`a` grid line through the evolved point `inds` near an excised region: its row of
+`op`'s line tables and the offsets of the crossings below and above. The operator is `op`'s for
+that axis or, on a line too short for it, the widest narrower one that fits (`line_operators`).
+"""
+Base.@propagate_inbounds @inline function cut_line(op, Φ, inds, ax::Val{a}, params) where {a}
+    ops = line_operators(axis_op(op, _AXES[a]))
+    return _cut_line(ops, _line_level(ops, Φ, inds, ax, params.n), 0, Φ, inds, ax, params)
+end
+# `base` is the number of table rows of the wider operators passed over.
+Base.@propagate_inbounds @inline _cut_line(ops::Tuple, level, base, Φ, inds, ax, params) =
+    level == 1 ? _cut_line((ops[1],), 1, base, Φ, inds, ax, params) :
+                 _cut_line(Base.tail(ops), level - 1, base + 2*boundary_width(ops[1]) + 1, Φ, inds, ax, params)
+Base.@propagate_inbounds @inline function _cut_line(ops::Tuple{Any}, level, base, Φ, inds, ::Val{a}, params) where {a}
+    op = ops[1]
+    αr, nr = ray_intersection(op, Φ, inds, 2, a, params)
+    αl, nl = ray_intersection(op, Φ, inds, 1, a, params)
+    sid, α = stencil_id(inds[a], nl, nr, boundary_width(op), αl, αr)
+    return CutRow{Data.Number}(base + sid, α, αl, αr, nl > 1, nr < params.n)
+end
+
+"""The three grid lines through the evolved point `inds`: `cut_line` along x, y and z."""
+Base.@propagate_inbounds @inline cut_lines(op, Φ, inds, params) =
+    (cut_line(op, Φ, inds, Val(1), params),
+     cut_line(op, Φ, inds, Val(2), params),
+     cut_line(op, Φ, inds, Val(3), params))
+
+"""
+    face_norm_ratio(op, Φ, inds, Val(a), params)
+
+At the cube-face point `inds`, the end weight of `op`'s norm along axis `a` over that of the
+operator the grid line takes: 1, unless the line meets an excised surface too close to the face
+(`cut_line`). It is the factor by which the face's penalty grows on such a line.
+"""
+Base.@propagate_inbounds @inline function face_norm_ratio(op, Φ, inds, ax::Val{a}, params) where {a}
+    params.excise || return one(Data.Number)
+    opa = axis_op(op, _AXES[a])
+    φ = Φ[inds...]
+    0 < φ <= 2*boundary_width(opa) || return one(Data.Number)
+    row = cut_line(op, Φ, inds, ax, params)
+    return H_table(opa)[1]/evalpoly(row.α, line_H(opa)[row.sid])
+end
+
+"""
+    line_crossing(op, Φ, inds, sind, Val(a), params) -> (α, n)
+
+`ray_intersection` with the operator the axis-`a` line through the evolved point `inds` takes,
+so that the crossing is the one `cut_line` finds.
+"""
+Base.@propagate_inbounds @inline function line_crossing(op, Φ, inds, sind, ax::Val{a}, params) where {a}
+    ops = line_operators(axis_op(op, _AXES[a]))
+    return _line_crossing(ops, _line_level(ops, Φ, inds, ax, params.n), Φ, inds, sind, a, params)
+end
+Base.@propagate_inbounds @inline _line_crossing(ops::Tuple{Any}, level, Φ, inds, sind, a, params) =
+    ray_intersection(ops[1], Φ, inds, sind, a, params)
+Base.@propagate_inbounds @inline _line_crossing(ops::Tuple, level, Φ, inds, sind, a, params) =
+    level == 1 ? ray_intersection(ops[1], Φ, inds, sind, a, params) :
+                 _line_crossing(Base.tail(ops), level - 1, Φ, inds, sind, a, params)
 
 """
     excision_center(t, params)

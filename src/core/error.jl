@@ -99,7 +99,7 @@ numerical domain and contribute zero to every one of those sums.
 
     opx, opy, opz = axis_op(op, Val(:x)), axis_op(op, Val(:y)), axis_op(op, Val(:z))
 
-    if φ > max_boundary_width(op) + 1  # fast branch
+    if !near_cut(op,φ,inds,n)  # fast branch
 
         sidx = stencil_id(xi, n, boundary_width(opx))
         sidy = stencil_id(yi, n, boundary_width(opy))
@@ -111,17 +111,11 @@ numerical domain and contribute zero to every one of those sums.
 
     elseif φ > 0  # slow branch
 
-        int_data = find_boundary(op,Φ,φ,inds,params)
+        rx, ry, rz = cut_lines(op,Φ,inds,params)
 
-        (αrx,nrx),(αry,nry),(αrz,nrz),(αlz,nlz),(αly,nly),(αlx,nlx) = int_data
-
-        sidx, αx = stencil_id(xi, nlx, nrx, boundary_width(opx), αlx, αrx)
-        sidy, αy = stencil_id(yi, nly, nry, boundary_width(opy), αly, αry)
-        sidz, αz = stencil_id(zi, nlz, nrz, boundary_width(opz), αlz, αrz)
-
-        Hx = evalpoly(αx,Halpha_table(opx)[sidx])
-        Hy = evalpoly(αy,Halpha_table(opy)[sidy])
-        Hz = evalpoly(αz,Halpha_table(opz)[sidz])
+        Hx = evalpoly(rx.α,line_H(opx)[rx.sid])
+        Hy = evalpoly(ry.α,line_H(opy)[ry.sid])
+        Hz = evalpoly(rz.α,line_H(opz)[rz.sid])
 
         S2[inds...] = _error_entry(U[inds...].ψ, fU(ic,xμ).ψ, h^3*Hx*Hy*Hz, _energy_density(U[inds...]))
 

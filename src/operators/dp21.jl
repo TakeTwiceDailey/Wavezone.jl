@@ -268,6 +268,9 @@ e_coeffs_table(::DP21)   = @table DP21Impl.e_coeffs
 H_table(::DP21)          = @table DP21Impl.H
 Halpha_table(::DP21)     = @table DP21Impl.Hα
 B_table(::DP21)         = @table DP21Impl.Bα
+S_table(::DP21)          = @table DP21Impl.S_coeffs
+Qmalpha_table(::DP21)    = @table DP21Impl.Qtmα
+Qpalpha_table(::DP21)    = @table DP21Impl.Qtpα
 sat_zero_range_l(::DP21) = @table DP21Impl.SAT_zero_range_l
 sat_zero_range_r(::DP21) = @table DP21Impl.SAT_zero_range_r
 

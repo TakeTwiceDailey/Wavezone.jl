@@ -9,7 +9,7 @@
 # gradient, so C_i = 0 at t = 0 for any data:
 #
 #   cube          the full-row gradient away from the excision, the embedded
-#                 closures (`find_boundary`) at cut points -- the RHS's two
+#                 closures (`cut_lines`) at cut points -- the RHS's two
 #                 branches; excised points (φ ≤ 0) unchanged
 #   shells        Σ_a ∂ξ^a/∂x^i D_a ψ (Λi), every shell and layer, with the
 #                 extents the RHS uses
@@ -80,20 +80,19 @@ set, or `nothing` without excision), with the RHS's fast/slow branch split.
 """
 function discrete_seed_cube!(U,Φ,op,params,repair::Val,gauge,t)
     @unpack n, h, l = params
-    bw1 = max_boundary_width(op) + 1
     Threads.@threads for zi in 1:n
         for yi in 1:n, xi in 1:n
             inds = (xi,yi,zi)
             φ = Φ === nothing ? Data.Number(Inf) : Φ[inds...]
             φ <= 0 && continue
             Uc = U[inds...]
-            g = if φ > bw1
+            g = if !near_cut(op,φ,inds,n)
                 Ux,Uy,Uz = slice_inner_array(op,U,Uc,params,inds)
                 Grad(op,fψ,Ux,Uy,Uz,params,inds...)
             else
-                int_data = find_boundary(op,Φ,φ,inds,params)
-                Ux,Uy,Uz = slice_inner_array(op,U,Uc,params,int_data,inds)
-                Grad(op,fψ,Ux,Uy,Uz,params,int_data,xi,yi,zi)
+                rows = cut_lines(op,Φ,inds,params)
+                Ux,Uy,Uz = slice_inner_array(op,U,Uc,params,rows,inds)
+                Grad(op,fψ,Ux,Uy,Uz,params,rows)
             end
             x,y,z = coord(inds,h,l)
             H = _seed_gauge_value(repair,gauge,FourVector(t,x,y,z))

@@ -172,15 +172,15 @@ end
 """
     boundary_state(op, Uslice, α, sid)
 
-The embedded boundary's state, interpolated from the closure row `sid` of
-`e_coeffs_table` at fractional offset `α`.
+The embedded boundary's state, interpolated from the cut line's row `sid`
+(`cut_line`) at fractional offset `α`.
 
 The rows form a partition of unity where they are active (verified to roundoff
 for all eight operators at seven `α` apiece), and every active row of a given
 crossing returns the same value.
 """
 Base.@propagate_inbounds @inline boundary_state(op, Uslice, α, sid) =
-    sum(Uslice .* map(c -> evalpoly(α, c), e_coeffs_table(op)[sid,:]))
+    sum(Uslice .* map(c -> evalpoly(α, c), line_e(op)[sid,:]))
 
 """
     boundary_weight(op, α, sid)
@@ -189,26 +189,28 @@ The self-coefficient of that same reconstruction -- `e[sid,1]`, the weight the
 updated point carries. `SAT_line` uses it as the penalty amplitude.
 """
 Base.@propagate_inbounds @inline boundary_weight(op, α, sid) =
-    evalpoly(α, e_coeffs_table(op)[sid,1])
+    evalpoly(α, line_e(op)[sid,1])
 
 """
-    SAT_line(op, ic, Uslice, params, αs, sid, inds, cart, t, Udl, Udr)
+    SAT_line(op, ic, Uslice, params, row, inds, cart, t, Udl, Udr)
 
 SAT penalty term at an embedded/excision boundary that sits between grid
-points, interpolating the boundary state from `Uslice` (via `e_coeffs_table`)
-at fractional offsets `αs` on both the left and right side of the excised
-region.
+points, interpolating the boundary state from `Uslice` (via `boundary_state`)
+at the offsets of `row` (a `CutRow`) on both the left and right side of the
+excised region. A side on which the line ends at a cube face gets none.
 """
-Base.@propagate_inbounds @inline function SAT_line(op,ic,Uslice,params,αs,sid,inds,cart,t,Udl,Udr)
+Base.@propagate_inbounds @inline function SAT_line(op,ic,Uslice,params,row,inds,cart,t,Udl,Udr)
 
     @unpack h, n, l = params
 
-    elq = 1; erq = 1;
+    # How far the point lies from each closure's end node; negative: the row
+    # carries no boundary on that side, and no penalty.
+    sid = row.sid
+    depth = line_depth(op)[sid]
+    elq = row.cutl && depth[1] >= 0 ? 1 : 0
+    erq = row.cutr && depth[2] >= 0 ? 1 : 0
 
-    sid in sat_zero_range_l(op) && (elq = 0)
-    sid in sat_zero_range_r(op) && (erq = 0)
-
-    αl,αr = αs
+    αl,αr = row.αl,row.αr
 
     Ubl = boundary_state(op, Uslice, αl, sid)
     Ubr = boundary_state(op, Uslice, αr, sid)
@@ -251,8 +253,8 @@ Base.@propagate_inbounds @inline function SAT_line(op,ic,Uslice,params,αs,sid,i
 
     x,y,z = coord(inds,h,l)
 
-    xl,yl,zl = (x,y,z) .- (cart .* ((αl+sid-1)*h))
-    xr,yr,zr = (x,y,z) .+ (cart .* ((αr+(2*boundary_width(op)+1-sid))*h))
+    xl,yl,zl = (x,y,z) .- (cart .* ((αl+depth[1])*h))
+    xr,yr,zr = (x,y,z) .+ (cart .* ((αr+depth[2])*h))
 
     xμl = @Vec [t,xl,yl,zl]
     xμr = @Vec [t,xr,yr,zr]
@@ -287,8 +289,8 @@ Base.@propagate_inbounds @inline function SAT_line(op,ic,Uslice,params,αs,sid,i
     # always the updated point (M0's `e_hat`), which is what makes the vector of
     # self-coefficients the global restriction operator and the H_alpha*h
     # cancellation exact.
-    εl = tau_sat(op)*elq*boundary_weight(op,αl,sid)/evalpoly(αl,Halpha_table(op)[sid])/h
-    εr = tau_sat(op)*erq*boundary_weight(op,αr,sid)/evalpoly(αr,Halpha_table(op)[sid])/h
+    εl = tau_sat(op)*elq*boundary_weight(op,αl,sid)/evalpoly(αl,line_H(op)[sid])/h
+    εr = tau_sat(op)*erq*boundary_weight(op,αr,sid)/evalpoly(αr,line_H(op)[sid])/h
 
     # The penalty is not scaled by the crossing's speed: scaling it by the
     # incoming characteristic speed relative to a moving crossing is unstable.

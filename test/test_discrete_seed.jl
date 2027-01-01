@@ -12,17 +12,16 @@ const W = Wavezone
 # inner_rhs_update!
 function cube_constraint(U,Φ,op,params)
     m = 0.0
-    bw1 = W.max_boundary_width(op) + 1
     for zi in 1:params.n, yi in 1:params.n, xi in 1:params.n
         inds = (xi,yi,zi)
         φ = Φ === nothing ? Inf : Φ[inds...]
         φ <= 0 && continue
         Uc = U[inds...]
-        g = if φ > bw1
+        g = if !W.near_cut(op,φ,inds,params.n)
             W.Grad(op,W.fψ,W.slice_inner_array(op,U,Uc,params,inds)...,params,inds...)
         else
-            d = W.find_boundary(op,Φ,φ,inds,params)
-            W.Grad(op,W.fψ,W.slice_inner_array(op,U,Uc,params,d,inds)...,params,d,xi,yi,zi)
+            d = W.cut_lines(op,Φ,inds,params)
+            W.Grad(op,W.fψ,W.slice_inner_array(op,U,Uc,params,d,inds)...,params,d)
         end
         m = max(m,maximum(abs.(collect(Iterators.flatten((g[1]-Uc.ψx,g[2]-Uc.ψy,g[3]-Uc.ψz))))))
     end

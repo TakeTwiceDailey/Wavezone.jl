@@ -154,6 +154,21 @@ function parity_cases()
                       excise=true, save=false)
     push!(out, ("binary-aligned", r4.final_L2_error, r4.final_Linf_error))
 
+    # 5b. Two bodies 5.2 cells apart: grid lines too short for DP73, which take
+    # the narrower operators' rows of the stacked tables (short_lines.jl).
+    ic5 = Wavezone.BinaryScalarChargeIC(R=14.0, ω=0.5/14, m=0.0)
+    r5 = Wavezone.solve(Wavezone.WaveProblem(ic5; l=100.0, tmax=1.5, Rout=150.0),
+                      Wavezone.Asymmetric(Wavezone.DP73()), Wavezone.RK53();
+                      n=61, CFL=0.3, m=0.0, excise=true, r_exc=14.0-2.6*100.0/60, save=false)
+    push!(out, ("binary-short-lines", r5.final_L2_error, r5.final_Linf_error))
+
+    # 5c. A moving sphere that comes within 4.2 cells of a cube face: short lines
+    # that end at the face, and the face penalty's norm for them.
+    p5c = Wavezone.WaveProblem(Wavezone.PlaneWaveIC(); l=100.0, tmax=2.0, Rout=150.0)
+    r5c = Wavezone.solve(p5c, Wavezone.Asymmetric(Wavezone.DP73()), Wavezone.RK53();
+                      n=41, CFL=0.3, save=false, excise=true, r_exc=12.0, R_orbit=38.0-4.2*2.5, ω=0.5/27.5)
+    push!(out, ("sphere-near-face", r5c.final_L2_error, r5c.final_Linf_error))
+
     # 6. The 4-potential state with a nonzero gauge source, under moving
     # excision. The nested FourVector cell, the per-component SAT lift and
     # `add_gauge_source` (which dispatches on the user-facing gauge type, see

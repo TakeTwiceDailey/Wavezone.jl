@@ -91,10 +91,10 @@ end
     pack_potential(ntuple(μ->SAT_inner(op,ComponentIC(ic,μ),component(U,μ),
                                        boundary_covector,params,xi,t,vb),Val(4))...)
 
-@inline SAT_line(op,ic,Uslice,params,αs,sid,inds,cart,t,
+@inline SAT_line(op,ic,Uslice,params,row,inds,cart,t,
                  Udl::PotentialState,Udr::PotentialState) =
     pack_potential(ntuple(μ->SAT_line(op,ComponentIC(ic,μ),component(Uslice,μ),
-                                      params,αs,sid,inds,cart,t,
+                                      params,row,inds,cart,t,
                                       component(Udl,μ),component(Udr,μ)),Val(4))...)
 
 @inline hyperboloidal_fU(c::ComponentIC,x_tau,coeff) =

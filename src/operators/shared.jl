@@ -3,7 +3,7 @@
 # is to a boundary (plain or embedded). Depends only on grid indices and the
 # operator's boundary_width, not on any operator-specific coefficients.
 #
-# `zero_interpolation` (defined per-operator, used by find_boundary in
+# `zero_interpolation` (defined per-operator, used by cut_line in
 # src/domain/cubed_sphere.jl) is a related but distinct piece of index
 # arithmetic that is NOT shared here: its interpolation order scales with
 # boundary_width, so it differs across operators.

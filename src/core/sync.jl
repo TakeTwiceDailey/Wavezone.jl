@@ -17,13 +17,15 @@
 end
 
 """
-    inner_face_sync!(op_inner, op_outer, Os, Us, Λ, params, face_index)
+    inner_face_sync!(op_inner, op_outer, Os, Us, Φ, Λ, params, face_index)
 
 SAT interface stitching across one of the 6 inner-cube/outer-shell seams
 (`face_index`), applying the two-sided `SAT_interface` correction to both
-the inner cube's boundary face and the outer shell's inner ring.
+the inner cube's boundary face and the outer shell's inner ring. `Φ` is the
+excision level set: a grid line from the face to a nearby excised surface can
+take a narrower operator, whose norm the penalty then uses.
 """
-@parallel_indices (i1,i2) function inner_face_sync!(op_inner,op_outer,Os,Us,Λ,params,face_index)
+@parallel_indices (i1,i2) function inner_face_sync!(op_inner,op_outer,Os,Us,Φ,Λ,params,face_index)
 
     @unpack n,h,l = params
 
@@ -50,8 +52,11 @@ the inner cube's boundary face and the outer shell's inner ring.
     # vector of magnitude 1/|Xs|.
     cube_covector = ThreeVector(s)
     shell_covector = interface_boundary_covector(Λ[inds2...],Val(:radial),-1)
-    Uf[inds1...] += SAT_interface(axis_op(op_inner,_inner_axis_of(s)),U1,O2,
-                                  cube_covector,params)
+    ratio = s[1] != 0 ? face_norm_ratio(op_inner,Φ,inds1,Val(1),params) :
+            s[2] != 0 ? face_norm_ratio(op_inner,Φ,inds1,Val(2),params) :
+                        face_norm_ratio(op_inner,Φ,inds1,Val(3),params)
+    Uf[inds1...] += ratio .* SAT_interface(axis_op(op_inner,_inner_axis_of(s)),U1,O2,
+                                           cube_covector,params)
     Of[inds2...] += SAT_interface(axis_op(op_outer,Val(:radial)),O2,U1,
                                   shell_covector,params)
 

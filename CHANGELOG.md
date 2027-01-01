@@ -15,6 +15,18 @@
   cell volume and acts on the fields the shell's energy is built from, so it can
   no longer add energy. In moving-binary runs the errors fell by 5 to 15%, at no
   measurable cost. All other blocks are unchanged.
+- Two excised bodies can come closer together. Grid lines between them that are
+  too short for the operator now take the widest narrower one that fits (D7-3,
+  D5-2 or D3-1), so the spheres only need to be 5 grid cells apart. Before, they
+  needed 11 cells with D5-2, 15 with D7-3 and 19 with D9-4. Longer lines are
+  unchanged.
+- Excised bodies can also come closer to the cube faces, in the same way: 4 grid
+  cells for every operator, where D5-2 needed 11, D7-3 15 and D9-4 19. The outer
+  surface of a body-fitted shell must be 3, 4 or 5 cells from the faces with
+  these operators.
+- `solve` now refuses a body-fitted shell whose outer surface is so close to the
+  other body that it would read points inside that body. The minimum distance
+  between two excised spheres is now checked for every initial condition.
 
 ## 0.1.1 (2026-12-29)
 

@@ -246,20 +246,15 @@ function _cartesian_slice_contribution(op,U,Phi,params;
         else
             phi = Phi[inds...]
             phi <= 0 && continue
-            if phi > max_boundary_width(op)+1
+            if !near_cut(op,phi,inds,n)
                 wx = hx[stencil_id(xi,n,bx)]
                 wy = hy[stencil_id(yi,n,by)]
                 wz = hz[stencil_id(zi,n,bz)]
             else
-                int_data = find_boundary(op,Phi,phi,inds,params)
-                (alpharx,nrx),(alphary,nry),(alpharz,nrz),
-                    (alphalz,nlz),(alphaly,nly),(alphalx,nlx) = int_data
-                sx,alphax = stencil_id(xi,nlx,nrx,bx,alphalx,alpharx)
-                sy,alphay = stencil_id(yi,nly,nry,by,alphaly,alphary)
-                sz,alphaz = stencil_id(zi,nlz,nrz,bz,alphalz,alpharz)
-                wx = evalpoly(alphax,Halpha_table(opx)[sx])
-                wy = evalpoly(alphay,Halpha_table(opy)[sy])
-                wz = evalpoly(alphaz,Halpha_table(opz)[sz])
+                rx,ry,rz = cut_lines(op,Phi,inds,params)
+                wx = evalpoly(rx.α,line_H(opx)[rx.sid])
+                wy = evalpoly(ry.α,line_H(opy)[ry.sid])
+                wz = evalpoly(rz.α,line_H(opz)[rz.sid])
             end
         end
 

@@ -105,7 +105,7 @@ to the donor slot `InterfaceExcisionBC` reads (`D[slot,i1,i2]`).
 
 One thread per grid line, scanning it in order, so each slot is written once
 and deterministically. A crossing is a change of `Φ > 0` (the kernels'
-"outside") between neighbours. Its position comes from `ray_intersection`
+"outside") between neighbours. Its position comes from `line_crossing`
 started at the outside neighbour, so it is the very crossing `SAT_line`
 penalises: `nr + αr` going up, `nl - αl` going down, in index units.
 """
@@ -121,10 +121,10 @@ penalises: `nr + αr` going up, `nl - αl` going down, in index units.
         ob = Φ[ib...] > 0
         if oa != ob
             if oa       # outside at i, inside at i+1: the lower crossing, reached going up
-                α, nb = ray_intersection(op, Φ, ia, 2, A, params)
+                α, nb = line_crossing(op, Φ, ia, 2, Val(A), params)
                 s = (nb - 1)*h - l/2 + α*h
             else        # inside at i, outside at i+1: the upper crossing, reached going down
-                α, nb = ray_intersection(op, Φ, ib, 1, A, params)
+                α, nb = line_crossing(op, Φ, ib, 1, Val(A), params)
                 s = (nb - 1)*h - l/2 - α*h
             end
             p = A == 1 ? (s, t1, t2) : A == 2 ? (t1, s, t2) : (t1, t2, s)
@@ -141,7 +141,7 @@ end
 
 All three axis families of the shell → cube transfer, once per stage, before
 any RHS kernel reads a donor. `op` is the cube's operator (the one
-`ray_intersection` and `SAT_line` use).
+`line_crossing` and `SAT_line` use).
 """
 @inline function launch_overlap_donor_fill!(op, Ubar, Φ, O34, centers, params, t, geom)
     @unpack n = params
